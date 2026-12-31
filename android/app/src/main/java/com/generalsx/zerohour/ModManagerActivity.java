@@ -234,6 +234,30 @@ public class ModManagerActivity extends Activity {
         } else if (shown == 0) {
             UiKit.supporting(UiKit.card(list), getString(R.string.mods_filter_nothing));
         }
+
+        // DFGaming Fork: optional deterministic starter mod pack card (stays OFF by default).
+        LinearLayout starter = UiKit.card(list);
+        UiKit.sectionHeader(starter, R.drawable.ic_gzh_wrench,
+            getString(R.string.dfg_mod_starter_title), false);
+        UiKit.supporting(starter, getString(R.string.dfg_mod_starter_desc));
+        UiKit.button(starter, UiKit.BTN_TONAL, R.drawable.ic_gzh_download,
+            getString(R.string.dfg_mod_starter_btn), this::onBuildStarterMod);
+    }
+
+    private void onBuildStarterMod() {
+        if (busy) {
+            return;
+        }
+        busy = true;
+        Toast.makeText(this, R.string.dfg_mod_starter_building, Toast.LENGTH_SHORT).show();
+        worker.execute(() -> {
+            DfgStarterModBuilder.Result res = DfgStarterModBuilder.buildAndRegisterDisabled(this);
+            runOnUiThread(() -> {
+                busy = false;
+                Toast.makeText(this, res.message, Toast.LENGTH_LONG).show();
+                refresh();
+            });
+        });
     }
 
     private void renderSummary() {

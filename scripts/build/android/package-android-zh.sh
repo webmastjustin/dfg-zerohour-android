@@ -273,10 +273,15 @@ AntiAliasing = 1
 BuildingOcclusion = yes
 DynamicLOD = no
 ExtraAnimations = yes
+FirewallBehavior = 1
+FirewallNeedToRefresh = FALSE
+FirewallPortAllocationDelta = 0
+GXUiScale = 125
 GameSpyIPAddress = 0.0.0.0
 HeatEffects = yes
 IPAddress = 0.0.0.0
 IdealStaticGameLOD = High
+ResolutionFontAdjustment = 100
 Retaliation = yes
 ShowSoftWaterEdge = yes
 ShowTrees = yes
@@ -323,7 +328,7 @@ find "${DEFAULT_DRIVER_ASSETS}" -type f | sed "s|${DEFAULT_DRIVER_ASSETS}/|    d
 # GeneralsX @feature Android port 27/09/2026 The launcher's update check (UpdateManager.java)
 # only runs a downloaded engine whose build number is higher than the APK's own. The number is
 # the commit count of the tree the engine was built from, so later builds always sort higher.
-ENGINE_BUILD="$(git -C "${PROJECT_ROOT}" rev-list --count HEAD 2>/dev/null || echo 0)"
+ENGINE_BUILD="${GX_ENGINE_BUILD:-$(git -C "${PROJECT_ROOT}" rev-list --count HEAD 2>/dev/null || echo 1)}"
 echo "${ENGINE_BUILD}" > "${ANDROID_DIR}/app/src/main/assets/engine_build.txt"
 # GeneralsX @feature Android port 18/10/2026 Update channel (UpdateManager.isTestChannel): a test
 # build reads the updates-test branch, a release the updates branch. Releases leave it unset.

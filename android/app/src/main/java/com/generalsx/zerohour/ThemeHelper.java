@@ -29,7 +29,7 @@ final class ThemeHelper {
 
     static int getMode(Context context) {
         int stored = context.getSharedPreferences(LocaleHelper.PREFS_NAME, Context.MODE_PRIVATE)
-            .getInt(PREF_MODE, STANDARD);
+            .getInt(PREF_MODE, NAVY);
         return stored >= STANDARD && stored <= SYSTEM ? stored : STANDARD;
     }
 

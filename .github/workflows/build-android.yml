@@ -65,6 +65,10 @@ on:
         type: string
         description: "Optional custom text for the top of the release description (auto-generated commit/PR notes are still appended below it)."
         default: ""
+      build_60hz:
+        type: boolean
+        description: "Also compile and bundle the 60 Hz simulation engine (libmain60.so) alongside 30 Hz (libmain.so)."
+        default: true
 
 jobs:
   build-android:
@@ -93,12 +97,17 @@ jobs:
       VCPKG_COMMIT: "42e4e33e1505c9f47b58c21e0f557c1571b751ee"
 
     steps:
-      # GeneralsX @build Android CI 06/07/2026 Node 24 compatible action majors, matching the other platform workflows.
+      # Shallow checkout skips the 21+ GB historical APK commits from upstream.
       - name: Checkout Code
         uses: actions/checkout@v6
         with:
-          fetch-depth: 0
+          fetch-depth: 1
           submodules: false
+
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL || true
+          df -h
 
       - name: Checkout DXVK fork submodule
         run: |
@@ -278,7 +287,23 @@ jobs:
       # and run #2 sailed straight past a fatal configure error into "success"
       # — exactly the pipeline-masking failure the porting playbook warns
       # about. The Verify step caught it; now the failing step reports itself.
-      - name: Configure CMake (Android)
+      - name: Build 60 Hz engine (libmain60.so)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_60hz }}
+        run: |
+          set -o pipefail
+          mkdir -p logs build/dual-hz
+          cmake --preset ${{ env.PRESET }} \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DANDROID_CI_BUILD_NUMBER=${{ github.run_number }} \
+            -DSAGE_HIGH_FPS_SIM=ON \
+            2>&1 | tee logs/configure_android_60hz.log
+          cmake --build build/${{ env.PRESET }} --target z_generals -- -k 0 2>&1 | tee logs/build_android_60hz.log
+          cp "build/${{ env.PRESET }}/GeneralsMD/Code/Main/libmain.so" "build/dual-hz/libmain60.so"
+          echo "GX_SECOND_GAME_LIB=${{ github.workspace }}/build/dual-hz/libmain60.so" >> "$GITHUB_ENV"
+          ccache --show-stats
+
+      - name: Configure CMake (Android 30 Hz)
         run: |
           set -o pipefail
           mkdir -p logs
@@ -286,6 +311,7 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DANDROID_CI_BUILD_NUMBER=${{ github.run_number }} \
+            -DSAGE_HIGH_FPS_SIM=OFF \
             2>&1 | tee logs/configure_android.log
 
       - name: Build z_generals (libmain.so) + DXVK d3d8/d3d9
@@ -346,7 +372,8 @@ jobs:
           for lib in libdxvk_d3d8.so libdxvk_d3d9.so; do
             [ -f "build/${{ env.PRESET }}/$lib" ] || { echo "::error::$lib missing"; exit 1; }
           done
-          strings "build/${{ env.PRESET }}/libdxvk_d3d9.so" | grep -q Sdl3WsiDriver || {
+          dxvk_strings="$(strings "build/${{ env.PRESET }}/libdxvk_d3d9.so")"
+          grep -Eq "SDL3 WSI:|Sdl3WsiDriver" <<< "$dxvk_strings" || {
             echo "::error::libdxvk_d3d9.so built without the SDL3 WSI (silent fallback)"; exit 1; }
           echo "Artifacts verified: AArch64 libmain.so + DXVK with SDL3 WSI"
 
@@ -409,6 +436,7 @@ jobs:
         run: |
           STRIP="$(ls "${ANDROID_NDK_HOME}"/toolchains/llvm/prebuilt/*/bin/llvm-strip | head -1)"
           for lib in "build/${{ env.PRESET }}/GeneralsMD/Code/Main/libmain.so" \
+                     "build/dual-hz/libmain60.so" \
                      "build/${{ env.PRESET }}/_deps/sdl3-build/libSDL3.so" \
                      "build/${{ env.PRESET }}/_deps/sdl3_image-build/libSDL3_image.so" \
                      "build/${{ env.PRESET }}/_deps/openal_soft-build/libopenal.so" \
@@ -424,38 +452,60 @@ jobs:
       - name: Set artifact version
         id: artifact
         run: |
-          # GeneralsX @feature Android port 08/07/2026 Version numbers are
-          # manually managed (android/app/build.gradle), not auto-bumped from
-          # the workflow run number anymore. A manual "Run workflow" dispatch
-          # can still override them for a one-off build via the version_name /
-          # version_code inputs above; a normal push build passes neither, so
-          # Gradle falls back to whatever is committed in build.gradle.
+          VER_NAME="${{ inputs.version_name || '' }}"
           echo "version_code=${{ inputs.version_code || '' }}" >> "$GITHUB_OUTPUT"
-          echo "version_name=${{ inputs.version_name || '' }}" >> "$GITHUB_OUTPUT"
-          echo "apk_name=GeneralsXZH-android-run${{ github.run_number }}.apk" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VER_NAME}" >> "$GITHUB_OUTPUT"
+          if [ -n "${VER_NAME}" ]; then
+            echo "apk_name=dfg-zerohour-${VER_NAME}-arm64.apk" >> "$GITHUB_OUTPUT"
+          else
+            echo "apk_name=dfg-zerohour-run${{ github.run_number }}-arm64.apk" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Package APK
         env:
-          # scripts/build/android/package-android-zh.sh uses these to stage
-          # jniLibs/, the SDL3 Java glue, and fonts, then invokes Gradle. Same
-          # fixed debug.keystore every run (committed in android/app/) is what
-          # makes consecutive CI builds installable as updates over each other
-          # rather than requiring an uninstall, PROVIDED versionCode was bumped
-          # by hand (in build.gradle or via a manual-dispatch override) since
-          # the last build the user actually installed.
           GX_ANDROID_STAGING: ${{ github.workspace }}/android-staging
           GX_ANDROID_VERSION_CODE: ${{ steps.artifact.outputs.version_code }}
           GX_ANDROID_VERSION_NAME: ${{ steps.artifact.outputs.version_name }}
+          GX_ENGINE_BUILD: ${{ github.run_number }}
         run: |
           ./scripts/build/android/package-android-zh.sh
 
-      - name: Locate APK
+      - name: Sign & Locate APK
         id: locate
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           if [ ! -f "$APK" ]; then echo "::error::APK not found at $APK"; exit 1; fi
-          cp "$APK" "${{ steps.artifact.outputs.apk_name }}"
-          echo "path=${{ steps.artifact.outputs.apk_name }}" >> "$GITHUB_OUTPUT"
+          OUT="${{ steps.artifact.outputs.apk_name }}"
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "Signing APK with DFGaming release keystore..."
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > dfg-release.jks
+            BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+            "$BUILD_TOOLS/zipalign" -p -f -v 4 "$APK" aligned.apk >/dev/null
+            "$BUILD_TOOLS/apksigner" sign \
+              --ks dfg-release.jks \
+              --ks-pass "pass:${ANDROID_KEYSTORE_PASSWORD}" \
+              --ks-key-alias "${ANDROID_KEY_ALIAS}" \
+              --key-pass "pass:${ANDROID_KEY_PASSWORD}" \
+              --out "$OUT" \
+              aligned.apk
+            "$BUILD_TOOLS/apksigner" verify "$OUT"
+            rm -f dfg-release.jks aligned.apk
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret set; using fork Gradle keystore."
+            cp "$APK" "$OUT"
+          fi
+          SHA256="$(sha256sum "$OUT" | awk '{print $1}')"
+          SIZE="$(stat -c%s "$OUT")"
+          echo "Final APK: $OUT (${SIZE} bytes, sha256=${SHA256})"
+          echo "path=$OUT" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "size=$SIZE" >> "$GITHUB_OUTPUT"
 
       # GeneralsX @bugfix Android CI 07/07/2026 A real device caught what CI
       # missed: run #10's APK was missing libgamespy.so (a genuine DT_NEEDED

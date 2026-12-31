@@ -80,7 +80,7 @@ public class SetupActivity extends Activity {
     static final String PREF_SKIP_INTRO = "skip_intro";
 
     static boolean isSkipIntroEnabled(android.content.Context ctx) {
-        return ctx.getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(PREF_SKIP_INTRO, false);
+        return ctx.getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(PREF_SKIP_INTRO, true);
     }
     static final String PREF_GAME_PATH = "game_path";
 
@@ -574,6 +574,7 @@ public class SetupActivity extends Activity {
         // people want right after picking their game folder, not something to
         // bury under settings most players never touch.
         buildGeneralsOnlineSection(page);
+        buildPrivateLanSection(page);
         buildUpdatesSection(page);
     }
 
@@ -1648,7 +1649,7 @@ public class SetupActivity extends Activity {
                 // Fall through to the unscaled interface.
             }
         }
-        return 100;
+        return 125;
     }
 
     private void writeInterfaceScalePercent(int percent) {
@@ -2820,6 +2821,186 @@ public class SetupActivity extends Activity {
                 startActivity(new Intent(this, GeneralsOnlineActivity.class)));
     }
 
+    // DFGaming Fork: Private LAN / VPN IP Binder (Wi-Fi LAN, Tailscale, ZeroTier)
+    private TextView privateLanStatusView;
+
+    private void buildPrivateLanSection(LinearLayout root) {
+        LinearLayout content = UiKit.card(root);
+        UiKit.sectionHeader(content, R.drawable.ic_gzh_globe,
+            getString(R.string.dfg_lan_card_title), false);
+        UiKit.supporting(content, getString(R.string.dfg_lan_card_help));
+
+        privateLanStatusView = UiKit.body(content, null);
+        privateLanStatusView.setTextIsSelectable(true);
+        refreshPrivateLanStatus();
+
+        UiKit.button(content, UiKit.BTN_TONAL, R.drawable.ic_gzh_globe,
+            getString(R.string.dfg_lan_btn_bind_detected), this::onPickDetectedLanIp);
+        UiKit.button(content, UiKit.BTN_TONAL, R.drawable.ic_gzh_sliders,
+            getString(R.string.dfg_lan_btn_custom_ip), this::onEnterCustomLanIp);
+        UiKit.button(content, UiKit.BTN_DANGER, R.drawable.ic_gzh_refresh,
+            getString(R.string.dfg_lan_btn_reset_auto), () -> {
+                writeMultiplayerIp("0.0.0.0");
+                refreshPrivateLanStatus();
+                Toast.makeText(this, R.string.dfg_lan_reset_saved, Toast.LENGTH_LONG).show();
+            });
+    }
+
+    private void refreshPrivateLanStatus() {
+        if (privateLanStatusView == null) {
+            return;
+        }
+        String bound = readBoundMultiplayerIp();
+        String boundLine = (bound == null || bound.isEmpty() || "0.0.0.0".equals(bound))
+            ? getString(R.string.dfg_lan_bound_auto)
+            : getString(R.string.dfg_lan_bound_ip, bound);
+
+        java.util.List<String[]> detected = detectLocalIpv4Addresses();
+        if (detected.isEmpty()) {
+            privateLanStatusView.setText(boundLine + "\n\n" + getString(R.string.dfg_lan_detected_none));
+            return;
+        }
+        StringBuilder list = new StringBuilder();
+        for (int i = 0; i < detected.size(); i++) {
+            if (i > 0) list.append('\n');
+            list.append("• ").append(detected.get(i)[0]).append(" — ").append(detected.get(i)[1]);
+        }
+        privateLanStatusView.setText(boundLine + "\n\n" + getString(R.string.dfg_lan_detected_header, list.toString()));
+    }
+
+    private String readBoundMultiplayerIp() {
+        java.util.Map<String, String> prefs = readKeyValueFile(optionsIniFile());
+        String ip = prefs.get("IPAddress");
+        return ip != null ? ip.trim() : "0.0.0.0";
+    }
+
+    private void writeMultiplayerIp(String ip) {
+        File file = optionsIniFile();
+        java.util.LinkedHashMap<String, String> prefs;
+        if (!file.isFile()) {
+            prefs = new java.util.LinkedHashMap<>(readKeyValueFile(defaultOptionsIniFile()));
+        } else {
+            prefs = new java.util.LinkedHashMap<>(readKeyValueFile(file));
+        }
+        prefs.put("IPAddress", ip);
+        prefs.put("GameSpyIPAddress", ip);
+        prefs.put("FirewallBehavior", "1");
+        prefs.put("FirewallNeedToRefresh", "FALSE");
+        prefs.put("FirewallPortAllocationDelta", "0");
+        writeKeyValueFile(file, prefs);
+    }
+
+    private void onPickDetectedLanIp() {
+        final java.util.List<String[]> detected = detectLocalIpv4Addresses();
+        if (detected.isEmpty()) {
+            Toast.makeText(this, R.string.dfg_lan_detected_none, Toast.LENGTH_LONG).show();
+            return;
+        }
+        CharSequence[] items = new CharSequence[detected.size()];
+        for (int i = 0; i < detected.size(); i++) {
+            items[i] = detected.get(i)[0] + " (" + detected.get(i)[1] + ")";
+        }
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(R.string.dfg_lan_pick_title)
+            .setItems(items, (dialog, which) -> {
+                String pickedIp = detected.get(which)[0];
+                writeMultiplayerIp(pickedIp);
+                refreshPrivateLanStatus();
+                Toast.makeText(this, getString(R.string.dfg_lan_saved, pickedIp), Toast.LENGTH_LONG).show();
+            })
+            .setNegativeButton(R.string.common_cancel, null)
+            .show();
+    }
+
+    private void onEnterCustomLanIp() {
+        final EditText input = new EditText(this);
+        input.setHint(R.string.dfg_lan_custom_hint);
+        String current = readBoundMultiplayerIp();
+        if (current != null && !"0.0.0.0".equals(current)) {
+            input.setText(current);
+        }
+        int pad = UiKit.dp(this, 20);
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(pad, UiKit.dp(this, 8), pad, 0);
+        wrap.addView(input);
+
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(R.string.dfg_lan_custom_title)
+            .setView(wrap)
+            .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                String candidate = input.getText().toString().trim();
+                if (!isValidIpv4(candidate)) {
+                    Toast.makeText(this, R.string.dfg_lan_invalid_ip, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                writeMultiplayerIp(candidate);
+                refreshPrivateLanStatus();
+                Toast.makeText(this, getString(R.string.dfg_lan_saved, candidate), Toast.LENGTH_LONG).show();
+            })
+            .setNegativeButton(R.string.common_cancel, null)
+            .show();
+    }
+
+    private static boolean isValidIpv4(String ip) {
+        if (ip == null) return false;
+        String[] parts = ip.split("\\.");
+        if (parts.length != 4) return false;
+        for (String p : parts) {
+            if (p.isEmpty() || p.length() > 3) return false;
+            try {
+                int v = Integer.parseInt(p);
+                if (v < 0 || v > 255) return false;
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static java.util.List<String[]> detectLocalIpv4Addresses() {
+        java.util.List<String[]> vpn = new java.util.ArrayList<>();
+        java.util.List<String[]> lan = new java.util.ArrayList<>();
+        try {
+            java.util.Enumeration<java.net.NetworkInterface> ifaces = java.net.NetworkInterface.getNetworkInterfaces();
+            while (ifaces != null && ifaces.hasMoreElements()) {
+                java.net.NetworkInterface iface = ifaces.nextElement();
+                if (!iface.isUp() || iface.isLoopback()) {
+                    continue;
+                }
+                String name = iface.getName() != null ? iface.getName().toLowerCase(java.util.Locale.US) : "";
+                java.util.Enumeration<java.net.InetAddress> addrs = iface.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    java.net.InetAddress addr = addrs.nextElement();
+                    if (!(addr instanceof java.net.Inet4Address) || addr.isLoopbackAddress()) {
+                        continue;
+                    }
+                    String ip = addr.getHostAddress();
+                    if (ip == null || ip.startsWith("169.254.")) {
+                        continue;
+                    }
+                    boolean isVpn = name.startsWith("tun") || name.startsWith("tap")
+                        || name.startsWith("wg") || name.startsWith("zt")
+                        || name.contains("tailscale") || name.startsWith("ppp")
+                        || ip.startsWith("100.");
+                    if (isVpn) {
+                        vpn.add(new String[] { ip, "VPN (" + name + ")" });
+                    } else if (name.startsWith("wlan") || name.startsWith("eth") || name.startsWith("ap")) {
+                        lan.add(new String[] { ip, "Wi-Fi / LAN (" + name + ")" });
+                    } else {
+                        lan.add(new String[] { ip, name });
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Return whatever was discovered.
+        }
+        java.util.List<String[]> out = new java.util.ArrayList<>(vpn.size() + lan.size());
+        out.addAll(vpn);
+        out.addAll(lan);
+        return out;
+    }
+
     private void refreshGeneralsOnlineStatus() {
         if (onlineStatusView == null) {
             return;
@@ -2860,7 +3041,7 @@ public class SetupActivity extends Activity {
                 // Fall through to the engine's own default below.
             }
         }
-        return 70;
+        return 100;
     }
 
     private void writeUiScalePercent(int percent) {
@@ -3413,9 +3594,9 @@ public class SetupActivity extends Activity {
     // file in the repository, a translator's pull request reaches players as soon as it is
     // merged.
     private static final String LANGUAGE_PACK_INDEX =
-        "https://api.github.com/repos/MYSOREZ/GeneralsZH-Android-Port/contents/languages?ref=main";
+        "https://api.github.com/repos/webmastjustin/dfg-zerohour-android/contents/languages?ref=main";
     private static final String LANGUAGE_PACK_BASE =
-        "https://raw.githubusercontent.com/MYSOREZ/GeneralsZH-Android-Port/main/languages/";
+        "https://raw.githubusercontent.com/webmastjustin/dfg-zerohour-android/main/languages/";
     // GeneralsX @bugfix Android port 19/10/2026 The list of languages is a plain file served like the
     // packs themselves. api.github.com allows 60 requests an hour per address without signing in, and
     // a mobile operator puts a great many phones behind one address, so the directory listing above

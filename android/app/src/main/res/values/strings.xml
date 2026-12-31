@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Generals</string>
+    <string name="app_name">DFG Zero Hour</string>
     <string name="common_cancel">Cancel</string>
 
     <!-- SetupActivity: title / fallback -->
-    <string name="setup_window_title">Generals Settings</string>
-    <string name="setup_title">Command &amp; Conquer Generals: Zero Hour</string>
-    <string name="setup_title_generals">Command &amp; Conquer Generals</string>
+    <string name="setup_window_title">DFG Zero Hour</string>
+    <string name="setup_title">DFG Zero Hour (Unofficial Fork)</string>
+    <string name="setup_title_generals">DFG Generals (Unofficial Fork)</string>
     <string name="setup_card_game">Game</string>
     <string name="setup_game_generals">Generals</string>
     <string name="setup_game_zero_hour">Zero Hour</string>
@@ -16,7 +16,7 @@
     <string name="setup_sim_rate_30_desc_generals">30 Hz is the original game\'s rate. Replays recorded on a PC play back on it.</string>
     <string name="setup_sim_rate_60_desc_generals">60 Hz runs the simulation twice as often, for smoother movement. It doubles the work per second, so a slower device may run below full speed.</string>
     <string name="setup_folder_issue_generals_incomplete">Generals game data missing:%1$s</string>
-    <string name="setup_subtitle">Android Settings</string>
+    <string name="setup_subtitle">DFGaming Android Edition • GPLv3 Fork</string>
     <string name="setup_fallback_warning">The normal Settings UI failed to load (%1$s). Showing a basic fallback so you can still get to your logs/game folder.</string>
 
     <!-- SetupActivity: Game Folder card -->
@@ -533,4 +533,27 @@
     <string name="mods_prefer_loose_scripts">Prefer custom scripts</string>
     <string name="mods_loose_scripts_help">Use files in Data/Scripts first. Mods supply any missing scripts.</string>
     <string name="setup_new_year_2027">Happy New Year, Generals! Thank you for playing and helping improve the port. Wishing you peace, good health and many victories in 2027!</string>
+
+    <!-- DFGaming Fork: Private LAN / VPN IP Binder -->
+    <string name="dfg_lan_card_title">Private LAN / VPN Multiplayer</string>
+    <string name="dfg_lan_card_help">Bind the game to your Wi-Fi LAN or virtual VPN IP (Tailscale / ZeroTier) so you and a friend can connect in Multiplayer -&gt; Network without port forwarding. Both players should use the same APK version, simulation rate, and enabled mods.</string>
+    <string name="dfg_lan_bound_auto">Bound IP in Options.ini: Auto (0.0.0.0)</string>
+    <string name="dfg_lan_bound_ip">Bound IP in Options.ini: %1$s</string>
+    <string name="dfg_lan_detected_header">Detected device IPs:\n%1$s</string>
+    <string name="dfg_lan_detected_none">No active Wi-Fi or VPN IPv4 address detected.</string>
+    <string name="dfg_lan_btn_bind_detected">Bind Detected IP</string>
+    <string name="dfg_lan_btn_custom_ip">Enter Custom IP</string>
+    <string name="dfg_lan_btn_reset_auto">Reset to Auto (0.0.0.0)</string>
+    <string name="dfg_lan_pick_title">Choose IP to bind in Options.ini</string>
+    <string name="dfg_lan_custom_title">Enter IPv4 Address</string>
+    <string name="dfg_lan_custom_hint">e.g. 100.64.0.1 or 192.168.1.42</string>
+    <string name="dfg_lan_invalid_ip">Enter a valid IPv4 address (e.g. 100.64.0.1).</string>
+    <string name="dfg_lan_saved">Multiplayer IP saved: %1$s (applies next game launch).</string>
+    <string name="dfg_lan_reset_saved">Multiplayer IP reset to Auto (0.0.0.0).</string>
+
+    <!-- DFGaming Fork: Starter Mod Pack -->
+    <string name="dfg_mod_starter_title">DFG Tactical Camera Starter Mod</string>
+    <string name="dfg_mod_starter_desc">Generates a toggleable Tactical Camera mod (520 max zoom height) directly from your retail archive. Stays OFF by default so vanilla 1.04 remains active until both players turn it ON.</string>
+    <string name="dfg_mod_starter_btn">Create / Refresh DFG Tactical Camera Mod</string>
+    <string name="dfg_mod_starter_building">Building DFG Tactical Camera mod…</string>
 </resources>
