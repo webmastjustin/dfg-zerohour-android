@@ -556,4 +556,17 @@
     <string name="dfg_mod_starter_desc">Generates a toggleable Tactical Camera mod (520 max zoom height) directly from your retail archive. Stays OFF by default so vanilla 1.04 remains active until both players turn it ON.</string>
     <string name="dfg_mod_starter_btn">Create / Refresh DFG Tactical Camera Mod</string>
     <string name="dfg_mod_starter_building">Building DFG Tactical Camera mod…</string>
+
+    <!-- DFGaming Fork: 1-Tap Game Files (.zip / URL) Importer -->
+    <string name="dfg_import_btn">Import Game Files (.zip / URL)</string>
+    <string name="dfg_import_chooser_title">Import Game Files</string>
+    <string name="dfg_import_opt_zip">Pick .zip from Phone (e.g. from Google Drive app)</string>
+    <string name="dfg_import_opt_url">Download from Google Drive / Direct .zip Link</string>
+    <string name="dfg_import_url_title">Paste Google Drive or .zip URL</string>
+    <string name="dfg_import_url_hint">https://drive.google.com/file/d/.../view</string>
+    <string name="dfg_import_url_help">Extracts straight into /storage/emulated/0/DFG_ZeroHour and selects the folder automatically. For private Drive files, download in the Drive app first and use \"Pick .zip from Phone\".</string>
+    <string name="dfg_import_working_title">Installing Game Files</string>
+    <string name="dfg_import_starting">Starting import…</string>
+    <string name="dfg_import_done">Game files imported (%1$d files) and folder selected: %2$s</string>
+    <string name="dfg_import_failed">Import failed: %1$s</string>
 </resources>

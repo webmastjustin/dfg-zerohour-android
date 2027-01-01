@@ -557,6 +557,8 @@ public class SetupActivity extends Activity {
 
         UiKit.button(folder, UiKit.BTN_TONAL, R.drawable.ic_gzh_folder,
             getString(R.string.setup_button_select_game_folder), this::onSelectGameFolder);
+        UiKit.button(folder, UiKit.BTN_TONAL, R.drawable.ic_gzh_download,
+            getString(R.string.dfg_import_btn), this::onImportGameFilesClicked);
         // Zero Hour only: the base game's archives are the base game itself.
         if (!generals) {
             UiKit.button(folder, UiKit.BTN_TONAL, R.drawable.ic_gzh_folder,
@@ -2157,6 +2159,7 @@ public class SetupActivity extends Activity {
     private static final int REQUEST_IMPORT_DRIVER = 1002;
     private static final int REQUEST_MODS = 1004;
     private static final int REQUEST_PICK_BASE_GENERALS = 1003;
+    private static final int REQUEST_IMPORT_GAME_ZIP = 1005;
 
     private TextView customDriverStatusView;
 
@@ -4525,7 +4528,124 @@ public class SetupActivity extends Activity {
             if (uri != null) {
                 importCustomDriver(uri);
             }
+        } else if (requestCode == REQUEST_IMPORT_GAME_ZIP && resultCode == Activity.RESULT_OK && data != null) {
+            Uri uri = data.getData();
+            if (uri != null) {
+                startGameFilesImport(uri, null);
+            }
         }
+    }
+
+    private void onImportGameFilesClicked() {
+        if (!hasStorageAccess(this)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Toast.makeText(this, R.string.setup_toast_grant_all_files, Toast.LENGTH_LONG).show();
+            }
+            requestStorageAccess(this);
+            return;
+        }
+        CharSequence[] options = new CharSequence[] {
+            getString(R.string.dfg_import_opt_zip),
+            getString(R.string.dfg_import_opt_url)
+        };
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(R.string.dfg_import_chooser_title)
+            .setItems(options, (dialog, which) -> {
+                if (which == 0) {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    intent.putExtra(Intent.EXTRA_MIME_TYPES,
+                        new String[] { "application/zip", "application/x-zip-compressed", "application/octet-stream" });
+                    try {
+                        startActivityForResult(intent, REQUEST_IMPORT_GAME_ZIP);
+                    } catch (android.content.ActivityNotFoundException e) {
+                        Toast.makeText(this, getString(R.string.setup_toast_no_file_picker, e.getMessage()),
+                            Toast.LENGTH_LONG).show();
+                    }
+                } else {
+                    showImportGameUrlDialog();
+                }
+            })
+            .setNegativeButton(R.string.common_cancel, null)
+            .show();
+    }
+
+    private void showImportGameUrlDialog() {
+        final EditText input = new EditText(this);
+        input.setHint(R.string.dfg_import_url_hint);
+        int pad = UiKit.dp(this, 20);
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(pad, UiKit.dp(this, 8), pad, 0);
+        UiKit.supporting(wrap, getString(R.string.dfg_import_url_help));
+        wrap.addView(input);
+
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(R.string.dfg_import_url_title)
+            .setView(wrap)
+            .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                String url = input.getText().toString().trim();
+                if (!url.isEmpty()) {
+                    startGameFilesImport(null, url);
+                }
+            })
+            .setNegativeButton(R.string.common_cancel, null)
+            .show();
+    }
+
+    private void startGameFilesImport(final Uri zipUri, final String url) {
+        final java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean(false);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        int pad = UiKit.dp(this, 20);
+        body.setPadding(pad, UiKit.dp(this, 10), pad, 0);
+        android.widget.ProgressBar spinner = new android.widget.ProgressBar(this);
+        spinner.setIndeterminate(true);
+        body.addView(spinner);
+        final TextView statusLabel = UiKit.supporting(body, getString(R.string.dfg_import_starting));
+
+        final android.app.AlertDialog progressDialog = new android.app.AlertDialog.Builder(this)
+            .setTitle(R.string.dfg_import_working_title)
+            .setView(body)
+            .setCancelable(false)
+            .setNegativeButton(R.string.common_cancel, (d, w) -> cancelled.set(true))
+            .show();
+
+        final String game = getSelectedGame(this);
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            GameFilesImporter.ProgressListener listener = (phase, detail, cur, total) ->
+                runOnUiThread(() -> {
+                    if (progressDialog.isShowing()) {
+                        statusLabel.setText(phase + ": " + detail);
+                    }
+                });
+            final GameFilesImporter.Result res = (zipUri != null)
+                ? GameFilesImporter.importFromUri(app, zipUri, game, listener, cancelled)
+                : GameFilesImporter.importFromUrl(url, game, listener, cancelled);
+
+            runOnUiThread(() -> {
+                if (progressDialog.isShowing()) {
+                    progressDialog.dismiss();
+                }
+                if (res.ok && res.detectedGameFolder != null) {
+                    String picked = res.detectedGameFolder.getAbsolutePath();
+                    saveGamePath(picked);
+                    showTab(TAB_HOME);
+                    refreshStatus();
+                    Toast.makeText(this, getString(R.string.dfg_import_done, res.extractedFiles, picked),
+                        Toast.LENGTH_LONG).show();
+                } else {
+                    String err = res.error != null ? res.error : "Unknown error";
+                    new android.app.AlertDialog.Builder(this)
+                        .setTitle(R.string.dfg_import_chooser_title)
+                        .setMessage(getString(R.string.dfg_import_failed, err))
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show();
+                }
+            });
+        }, "dfg-game-import").start();
     }
 
     private void saveGamePath(String path) {
