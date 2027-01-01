@@ -1,0 +1,3 @@
+{$DOMAIN:zh.dfgaming.net} {
+    reverse_proxy dfg-zh-online:8080
+}

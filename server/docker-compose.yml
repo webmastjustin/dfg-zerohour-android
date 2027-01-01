@@ -1,0 +1,75 @@
+services:
+  dfg-zh-online:
+    build: .
+    container_name: dfg-zh-online
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    environment:
+      PORT: "8080"
+      DATA_DIR: "/data"
+      ROOM_PASSCODE: "${ROOM_PASSCODE:-dfg2027}"
+      PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-}"
+      MOTD: "${MOTD:-Welcome to DFG Zero Hour Online!}"
+      TURN_HOST: "${TURN_HOST:-}"
+      TURN_PORT: "${TURN_PORT:-3478}"
+      TURN_SECRET: "${TURN_SECRET:-}"
+      STUN_SERVERS: "${STUN_SERVERS:-}"
+      TURN_SERVERS: "${TURN_SERVERS:-}"
+    volumes:
+      - ./data:/data
+
+  # Optional: self-hosted STUN/TURN relay for 5G & strict-NAT P2P connections.
+  # Enable with: docker compose --profile turn up -d
+  coturn:
+    image: coturn/coturn:4.6-alpine
+    container_name: dfg-zh-coturn
+    profiles: ["turn"]
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - "-n"
+      - "--log-file=stdout"
+      - "--listening-port=${TURN_PORT:-3478}"
+      - "--realm=${TURN_HOST:-zh.dfgaming.net}"
+      - "--use-auth-secret"
+      - "--static-auth-secret=${TURN_SECRET:-change-this-turn-secret}"
+      - "--min-port=49160"
+      - "--max-port=49200"
+      - "--no-tls"
+      - "--no-dtls"
+      - "--fingerprint"
+
+  # Optional: automatic Let's Encrypt HTTPS for VPS deployments (ports 80/443).
+  # Enable with: docker compose --profile caddy up -d
+  caddy:
+    image: caddy:2-alpine
+    container_name: dfg-zh-caddy
+    profiles: ["caddy"]
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: "${DOMAIN:-zh.dfgaming.net}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - dfg-zh-online
+
+  # Optional: Cloudflare Tunnel for home servers behind NAT (no port forwarding).
+  # Enable with: docker compose --profile tunnel up -d
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: dfg-zh-tunnel
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - dfg-zh-online
+
+volumes:
+  caddy_data:
+  caddy_config:

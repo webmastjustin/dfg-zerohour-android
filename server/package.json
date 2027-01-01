@@ -1,0 +1,13 @@
+{
+  "name": "dfg-zerohour-online-server",
+  "version": "1.0.0",
+  "description": "Lightweight private GeneralsOnline-compatible multiplayer server (in-app auth, rooms, lobbies, WebSocket P2P signaling, and coturn TURN credential minting) for DFG Zero Hour.",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
