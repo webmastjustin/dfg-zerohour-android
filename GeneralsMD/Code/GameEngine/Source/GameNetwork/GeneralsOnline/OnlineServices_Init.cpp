@@ -1,4 +1,5 @@
 #include "GameNetwork/GeneralsOnline/NGMP_interfaces.h"
+#include "GameNetwork/GeneralsOnline/GeneralsOnline_AndroidGlue.h"
 #include "GameNetwork/GeneralsOnline/HTTP/HTTPManager.h"
 #include "GameNetwork/GeneralsOnline/json.hpp"
 #include "GameClient/MessageBox.h"
@@ -324,6 +325,12 @@ NGMP_OnlineServicesManager::NGMP_OnlineServicesManager()
 
 std::string NGMP_OnlineServicesManager::GetAPIEndpoint(const char* szEndpoint)
 {
+	std::string customBase = GeneralsOnline_GetCustomApiBase();
+	if (!customBase.empty())
+	{
+		return std::format("{}/env/prod/contract/1/{}", customBase, szEndpoint);
+	}
+
 	if (g_Environment == EEnvironment::DEV)
 	{
 		return std::format("https://localhost:9000/env/dev/contract/1/{}", szEndpoint);

@@ -42,3 +42,7 @@ bool GeneralsOnline_ReadStoredRefreshToken(std::string& outRefreshToken);
 
 // Writes a renewed session into the marker file (session_token and refresh_token), atomically.
 bool GeneralsOnline_StoreRenewedSession(const std::string& sessionToken, const std::string& refreshToken);
+
+// DFGaming Fork: returns custom server base URL (e.g. "https://zh.dfgaming.net") from
+// generalsonline_session.txt when signed into a private DFG Zero Hour Online server, or empty.
+std::string GeneralsOnline_GetCustomApiBase();

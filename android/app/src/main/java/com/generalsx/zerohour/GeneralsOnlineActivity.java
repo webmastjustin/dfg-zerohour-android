@@ -89,7 +89,11 @@ public class GeneralsOnlineActivity extends Activity {
 
     private TextView statusText;
     private MaterialButton signInButton;
+    private MaterialButton dfgSignInButton;
     private MaterialButton signOutButton;
+    private android.widget.EditText dfgServerUrlInput;
+    private android.widget.EditText dfgNicknameInput;
+    private android.widget.EditText dfgPasscodeInput;
 
     private int pollAttempt = 0;
     private boolean busy = false;
@@ -177,12 +181,37 @@ public class GeneralsOnlineActivity extends Activity {
         signOutButton = UiKit.button(statusCard, UiKit.BTN_DANGER, R.drawable.ic_gzh_trash,
             getString(R.string.online_button_sign_out), this::onSignOut);
 
+        // DFGaming Fork: In-App DFG Online Server sign-in (Server URL + Nickname + Passcode)
+        LinearLayout dfgCard = UiKit.card(page);
+        UiKit.sectionHeader(dfgCard, R.drawable.ic_gzh_globe,
+            getString(R.string.dfg_online_card_title), false);
+        UiKit.supporting(dfgCard, getString(R.string.dfg_online_card_help));
+
+        dfgServerUrlInput = addFormField(dfgCard,
+            getString(R.string.dfg_online_server_label),
+            getString(R.string.dfg_online_server_hint),
+            LegacyOnlineEndpoints.savedCustomServerUrl(this),
+            android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        dfgNicknameInput = addFormField(dfgCard,
+            getString(R.string.dfg_online_nick_label),
+            getString(R.string.dfg_online_nick_hint),
+            LegacyOnlineEndpoints.savedNickname(this),
+            android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PERSON_NAME);
+        dfgPasscodeInput = addFormField(dfgCard,
+            getString(R.string.dfg_online_pass_label),
+            getString(R.string.dfg_online_pass_hint),
+            LegacyOnlineEndpoints.savedPasscode(this),
+            android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+
+        dfgSignInButton = UiKit.button(dfgCard, UiKit.BTN_PRIMARY, R.drawable.ic_gzh_account,
+            getString(R.string.dfg_online_btn_sign_in), this::onDfgDirectSignIn);
+
         LinearLayout stepsCard = UiKit.card(page);
         UiKit.sectionHeader(stepsCard, R.drawable.ic_gzh_check,
             getString(R.string.online_card_sign_in), false);
         UiKit.supporting(stepsCard, getString(R.string.online_signin_help));
-        signInButton = UiKit.button(stepsCard, UiKit.BTN_PRIMARY, R.drawable.ic_gzh_account,
-            getString(R.string.online_button_sign_in), this::onSignIn);
+        signInButton = UiKit.button(stepsCard, UiKit.BTN_TONAL, R.drawable.ic_gzh_account,
+            getString(R.string.dfg_online_btn_public_browser), this::onSignIn);
 
         // GeneralsX @feature Android port 13/09/2026 The online data comes before
         // the cross-play toggle because it gates it: without the community patch
@@ -625,12 +654,14 @@ public class GeneralsOnlineActivity extends Activity {
         }
         busy = true;
         signInButton.setEnabled(false);
+        if (dfgSignInButton != null) dfgSignInButton.setEnabled(false);
         statusText.setText(R.string.online_status_signing_in);
         new Thread(() -> {
             GeneralsOnlineSession.AuthResult result = callLoginWithToken(refreshToken);
             handler.post(() -> {
                 busy = false;
                 signInButton.setEnabled(true);
+                if (dfgSignInButton != null) dfgSignInButton.setEnabled(true);
                 if (result != null && result.state == 1) {
                     saveSession(result);
                     refreshStatus();
@@ -684,6 +715,78 @@ public class GeneralsOnlineActivity extends Activity {
         }
         statusText.setText(R.string.online_status_battery_opt);
         return false;
+    }
+
+    private android.widget.EditText addFormField(LinearLayout parent, String label, String hint,
+                                                 String initialValue, int inputType) {
+        TextView lbl = UiKit.supporting(parent, label);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = UiKit.dp(this, 8);
+        android.widget.EditText edit = new android.widget.EditText(this);
+        edit.setHint(hint);
+        edit.setText(initialValue != null ? initialValue : "");
+        edit.setInputType(inputType);
+        edit.setSingleLine(true);
+        edit.setTextColor(UiKit.color(this, R.color.gzh_on_surface));
+        edit.setHintTextColor(UiKit.color(this, R.color.gzh_on_surface_faint));
+        edit.setPadding(UiKit.dp(this, 12), UiKit.dp(this, 10), UiKit.dp(this, 12), UiKit.dp(this, 10));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(UiKit.color(this, R.color.gzh_surface_container_high));
+        bg.setCornerRadius(UiKit.dp(this, 10));
+        bg.setStroke(UiKit.dp(this, 1), UiKit.color(this, R.color.gzh_outline));
+        edit.setBackground(bg);
+        parent.addView(edit, lp);
+        if (lbl != null) {
+            lbl.setLabelFor(edit.getId());
+        }
+        return edit;
+    }
+
+    private void onDfgDirectSignIn() {
+        if (busy) {
+            return;
+        }
+        String serverUrl = dfgServerUrlInput != null ? dfgServerUrlInput.getText().toString().trim() : "";
+        String nickname = dfgNicknameInput != null ? dfgNicknameInput.getText().toString().trim() : "";
+        String passcode = dfgPasscodeInput != null ? dfgPasscodeInput.getText().toString().trim() : "";
+
+        if (serverUrl.isEmpty()) {
+            Toast.makeText(this, R.string.dfg_online_err_empty_url, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (nickname.length() < 2) {
+            Toast.makeText(this, R.string.dfg_online_err_empty_nick, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        LegacyOnlineEndpoints.saveCustomServerConfig(this, serverUrl, nickname, passcode, true);
+        busy = true;
+        if (dfgSignInButton != null) dfgSignInButton.setEnabled(false);
+        signInButton.setEnabled(false);
+        statusText.setText(R.string.online_status_signing_in);
+
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            GeneralsOnlineSession.AuthResult result =
+                GeneralsOnlineSession.directLogin(app, serverUrl, nickname, passcode);
+            handler.post(() -> {
+                busy = false;
+                if (dfgSignInButton != null) dfgSignInButton.setEnabled(true);
+                signInButton.setEnabled(true);
+                if (result != null && result.isAuthenticated()) {
+                    saveSession(result);
+                    refreshStatus();
+                    Toast.makeText(this, getString(R.string.online_toast_signed_in_as, result.displayName),
+                        Toast.LENGTH_LONG).show();
+                } else if (result != null && result.errorMessage != null && !result.errorMessage.isEmpty()) {
+                    statusText.setText(result.errorMessage);
+                    Toast.makeText(this, result.errorMessage, Toast.LENGTH_LONG).show();
+                } else {
+                    statusText.setText(withNetworkErrorDetail(getString(R.string.online_status_network_error)));
+                }
+            });
+        }, "DfgOnlineDirectLogin").start();
     }
 
     private void onSignIn() {
@@ -861,7 +964,12 @@ public class GeneralsOnlineActivity extends Activity {
         String sessionToken = prefs.getString(PREF_SESSION_TOKEN, null);
 
         if (displayName != null && sessionToken != null && !sessionToken.isEmpty()) {
-            statusText.setText(getString(R.string.online_status_signed_in_as, displayName));
+            if (LegacyOnlineEndpoints.isUsingCustomServer(this)) {
+                statusText.setText(getString(R.string.dfg_online_signed_in_server,
+                    displayName, LegacyOnlineEndpoints.savedCustomServerUrl(this)));
+            } else {
+                statusText.setText(getString(R.string.online_status_signed_in_as, displayName));
+            }
             signOutButton.setEnabled(true);
         } else {
             statusText.setText(R.string.online_status_not_signed_in);

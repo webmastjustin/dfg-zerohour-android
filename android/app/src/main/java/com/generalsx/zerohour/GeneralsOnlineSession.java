@@ -132,6 +132,10 @@ final class GeneralsOnlineSession {
         // cannot tell those apart, so it is recorded here.
         int httpStatus = -1;
         String banReason = "";
+        String errorMessage = "";
+        String stunServers = "";
+        String turnServers = "";
+        String customApiBase = "";
 
         boolean isBanned() {
             return httpStatus == 423;
@@ -264,6 +268,9 @@ final class GeneralsOnlineSession {
             result.displayName = json.optString("display_name", "");
             result.wsUri = json.optString("ws_uri", "");
             result.banReason = json.optString("ban_reason", "");
+            result.errorMessage = json.optString("error", "");
+            result.stunServers = json.optString("stun_servers", "");
+            result.turnServers = json.optString("turn_servers", "");
             return result;
         } catch (Exception e) {
             NetworkTrace.write(ctx, "  <- " + e.getClass().getSimpleName()
@@ -380,6 +387,35 @@ final class GeneralsOnlineSession {
     // we were still sending the retired shape. See NetworkDiagnostics for
     // what those three values are on a device that has none of the three
     // things they name.
+    static AuthResult directLogin(Context ctx, String serverBaseUrl, String nickname, String passcode) {
+        String normalized = LegacyOnlineEndpoints.normalizeBaseUrl(serverBaseUrl);
+        if (normalized == null) {
+            lastNetworkErrorDetail = "Invalid server URL.";
+            return null;
+        }
+        JSONObject body = new JSONObject();
+        try {
+            body.put("nickname", nickname != null ? nickname.trim() : "");
+            body.put("passcode", passcode != null ? passcode.trim() : "");
+            body.put("client_id", clientId(ctx));
+            body.put("machine_guid", NetworkDiagnostics.installId(ctx));
+            body.put("mac_addr", NetworkDiagnostics.syntheticMac(ctx));
+            body.put("vol_serial", NetworkDiagnostics.syntheticVolumeSerial(ctx));
+            body.put("exe_crc", 0);
+            body.put("ini_crc", 0);
+        } catch (Exception e) {
+            return null;
+        }
+        LegacyOnlineEndpoints endpoints = new LegacyOnlineEndpoints(LegacyOnlineEndpoints.DEFAULT_API_HOST, normalized);
+        StringBuilder errors = new StringBuilder();
+        AuthResult result = postJsonOnce(ctx, endpoints.primaryBase(), "DirectLogin", body, null, errors);
+        lastNetworkErrorDetail = result == null ? errors.toString().trim() : "";
+        if (result != null) {
+            result.customApiBase = normalized;
+        }
+        return result;
+    }
+
     static AuthResult loginWithToken(Context ctx, String refreshToken) {
         JSONObject body = new JSONObject();
         try {
@@ -391,7 +427,12 @@ final class GeneralsOnlineSession {
         } catch (Exception e) {
             return null;
         }
-        return postJson(ctx, LegacyOnlineEndpoints.load(ctx), "LoginWithToken", body, refreshToken);
+        LegacyOnlineEndpoints endpoints = LegacyOnlineEndpoints.load(ctx);
+        AuthResult result = postJson(ctx, endpoints, "LoginWithToken", body, refreshToken);
+        if (result != null && endpoints.isCustom()) {
+            result.customApiBase = endpoints.customBaseUrl;
+        }
+        return result;
     }
 
     static void saveSession(Context ctx, AuthResult result) {
@@ -428,8 +469,41 @@ final class GeneralsOnlineSession {
             if (result.refreshToken != null && !result.refreshToken.isEmpty()) {
                 w.write("refresh_token=" + result.refreshToken + "\n");
             }
+            if (result.customApiBase != null && !result.customApiBase.isEmpty()) {
+                w.write("api_base=" + result.customApiBase + "\n");
+            }
         } catch (IOException e) {
             // Not fatal: the game will report the connection failure itself.
+        }
+
+        // Apply STUN/TURN servers provided by the private DFG Online server so NetworkMesh
+        // uses them immediately without an external signed manifest.
+        if ((result.stunServers != null && !result.stunServers.isEmpty())
+                || (result.turnServers != null && !result.turnServers.isEmpty())) {
+            writeCustomRemoteIceConfig(ctx, result.stunServers, result.turnServers);
+        }
+    }
+
+    private static void writeCustomRemoteIceConfig(Context ctx, String stunServers, String turnServers) {
+        try {
+            File dir = UpdateManager.updateDir(ctx);
+            if (!dir.isDirectory()) {
+                dir.mkdirs();
+            }
+            File ini = new File(dir, "remote_config.ini");
+            StringBuilder sb = new StringBuilder();
+            sb.append("# Written by DFG Zero Hour Online in-app sign-in.\n");
+            if (stunServers != null && !stunServers.trim().isEmpty()) {
+                sb.append("stun_servers=").append(stunServers.trim()).append('\n');
+            }
+            if (turnServers != null && !turnServers.trim().isEmpty()) {
+                sb.append("turn_servers=").append(turnServers.trim()).append('\n');
+            }
+            try (FileWriter w = new FileWriter(ini, false)) {
+                w.write(sb.toString());
+            }
+        } catch (IOException e) {
+            Log.w(TAG, "could not write custom STUN/TURN remote_config.ini", e);
         }
     }
 

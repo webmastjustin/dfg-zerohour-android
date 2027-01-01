@@ -18,7 +18,8 @@ interface OnlineSignInProvider {
 
 final class LegacyOnlineSignIn implements OnlineSignInProvider {
     @Override public Attempt begin(Context ctx) {
-        LegacyOnlineEndpoints endpoints = LegacyOnlineEndpoints.load(ctx);
+        LegacyOnlineEndpoints.setUsingCustomServer(ctx, false);
+        LegacyOnlineEndpoints endpoints = LegacyOnlineEndpoints.loadPublic(ctx);
         StringBuilder errors = new StringBuilder();
         String code = GeneralsOnlineSession.fetchLoginCode(ctx, endpoints.primaryBase(), errors);
         if (code == null) {

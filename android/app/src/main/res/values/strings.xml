@@ -569,4 +569,19 @@
     <string name="dfg_import_starting">Starting import…</string>
     <string name="dfg_import_done">Game files imported (%1$d files) and folder selected: %2$s</string>
     <string name="dfg_import_failed">Import failed: %1$s</string>
+
+    <!-- DFGaming Fork: In-App DFG Online Server Login -->
+    <string name="dfg_online_card_title">DFG Online Server (In-App Sign In)</string>
+    <string name="dfg_online_card_help">Sign straight into your private DFG Zero Hour Docker server with a nickname and shared room passcode — no browser or Discord/Steam account needed.</string>
+    <string name="dfg_online_server_label">Server URL</string>
+    <string name="dfg_online_server_hint">https://zh.dfgaming.net</string>
+    <string name="dfg_online_nick_label">Nickname</string>
+    <string name="dfg_online_nick_hint">Your in-game name</string>
+    <string name="dfg_online_pass_label">Server Passcode</string>
+    <string name="dfg_online_pass_hint">Shared room passcode</string>
+    <string name="dfg_online_btn_sign_in">Sign In to DFG Server</string>
+    <string name="dfg_online_btn_public_browser">Sign In via Public GeneralsOnline (Browser)</string>
+    <string name="dfg_online_err_empty_url">Enter your DFG Online server URL first.</string>
+    <string name="dfg_online_err_empty_nick">Enter a nickname (at least 2 characters).</string>
+    <string name="dfg_online_signed_in_server">Signed in as %1$s\nServer: %2$s</string>
 </resources>
