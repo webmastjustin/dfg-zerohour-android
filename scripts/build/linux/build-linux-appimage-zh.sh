@@ -25,6 +25,8 @@ FFMPEG_DEP_LIB_DIR="/lib/x86_64-linux-gnu"
 BINARY_SRC="${BUILD_DIR}/GeneralsMD/GeneralsXZH"
 GAMESPY_LIB="${BUILD_DIR}/libgamespy.so"
 DXVK_CONF_SRC="${PROJECT_ROOT}/resources/dxvk/dxvk.conf"
+GROUP_PANEL_WND_SRC="${PROJECT_ROOT}/android/app/src/main/assets/gamedata/Window/GroupPanel.wnd"
+LOGIN_HELPER_SRC="${PROJECT_ROOT}/scripts/desktop/dfg-online-login.sh"
 ICON_SRC_ZH="${PROJECT_ROOT}/assets/generalsx-zh_icon.png"
 ICON_SRC_FALLBACK="${PROJECT_ROOT}/assets/generalsx_icon.png"
 
@@ -146,12 +148,17 @@ mkdir -p "${APPDIR}/usr/bin" "${APPDIR}/usr/lib" "${APPDIR}/usr/share/applicatio
 
 cp "${BINARY_SRC}" "${APPDIR}/usr/bin/GeneralsXZH"
 chmod +x "${APPDIR}/usr/bin/GeneralsXZH"
+if [[ -f "${LOGIN_HELPER_SRC}" ]]; then
+    cp "${LOGIN_HELPER_SRC}" "${APPDIR}/usr/bin/dfg-online-login.sh"
+    chmod +x "${APPDIR}/usr/bin/dfg-online-login.sh"
+fi
 cp "${GAMESPY_LIB}" "${APPDIR}/usr/lib/"
 copy_optional_libs "${DXVK_LIB_DIR}" "libdxvk_d3d8.so*"
 copy_optional_libs "${DXVK_LIB_DIR}" "libdxvk_d3d9.so*"
 copy_optional_libs "${SDL3_LIB_DIR}" "libSDL3.so*"
 copy_optional_libs "${SDL3_IMAGE_LIB_DIR}" "libSDL3_image.so*"
 copy_optional_libs "${OPENAL_LIB_DIR}" "libopenal.so*"
+copy_ldd_deps "${APPDIR}/usr/bin/GeneralsXZH"
 
 # GeneralsX @bugfix GitHubCopilot 10/04/2026 Bundle FFmpeg SONAME-compatible libs to avoid host version mismatch (e.g. Ubuntu 25.10).
 copy_codec_dep "libavcodec.so*"
@@ -212,15 +219,17 @@ if ! compgen -G "${APPDIR}/usr/lib/libavutil.so*" > /dev/null; then
     exit 1
 fi
 
+mkdir -p "${APPDIR}/usr/share/generalsxzh/Window"
 if [[ -f "${DXVK_CONF_SRC}" ]]; then
-    mkdir -p "${APPDIR}/usr/share/generalsxzh"
     cp "${DXVK_CONF_SRC}" "${APPDIR}/usr/share/generalsxzh/dxvk.conf"
+fi
+if [[ -f "${GROUP_PANEL_WND_SRC}" ]]; then
+    cp "${GROUP_PANEL_WND_SRC}" "${APPDIR}/usr/share/generalsxzh/Window/GroupPanel.wnd"
 fi
 
 cat > "${APPDIR}/AppRun" << 'EOF'
 #!/usr/bin/env bash
-# GeneralsX @build GitHubCopilot 09/04/2026 AppImage runtime launcher for GeneralsXZH.
-# GeneralsX @bugfix GitHubCopilot 09/04/2026 Honor CNC_GENERALS_PATH and CNC_GENERALS_ZH_PATH with deterministic precedence.
+# DFG Zero Hour AppImage runtime launcher (Linux x86_64)
 set -euo pipefail
 
 APPDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -228,6 +237,30 @@ export LD_LIBRARY_PATH="${APPDIR}/usr/lib:${LD_LIBRARY_PATH:-}"
 export DXVK_WSI_DRIVER="SDL3"
 export DXVK_LOG_LEVEL="${DXVK_LOG_LEVEL:-info}"
 export DXVK_HUD="${DXVK_HUD:-0}"
+
+CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/dfg-zerohour"
+mkdir -p "${CONFIG_DIR}"
+export DFG_ONLINE_SESSION_FILE="${DFG_ONLINE_SESSION_FILE:-${CONFIG_DIR}/generalsonline_session.txt}"
+
+# Support --login / DFG_RELOGIN=1 to sign in or switch DFG Online account
+LOGIN_ONLY=0
+FILTERED_ARGS=()
+for arg in "$@"; do
+    if [[ "${arg}" == "--login" ]]; then
+        LOGIN_ONLY=1
+    else
+        FILTERED_ARGS+=("${arg}")
+    fi
+done
+
+if [[ "${LOGIN_ONLY}" == "1" || "${DFG_RELOGIN:-0}" == "1" ]]; then
+    if [[ -x "${APPDIR}/usr/bin/dfg-online-login.sh" ]]; then
+        "${APPDIR}/usr/bin/dfg-online-login.sh" --login || true
+    fi
+    [[ "${LOGIN_ONLY}" == "1" ]] && exit 0
+elif [[ "${DFG_SKIP_LOGIN_PROMPT:-0}" != "1" && -x "${APPDIR}/usr/bin/dfg-online-login.sh" ]]; then
+    "${APPDIR}/usr/bin/dfg-online-login.sh" --ensure || true
+fi
 
 has_big_files() {
     local dir="$1"
@@ -260,11 +293,20 @@ if [[ -n "${CNC_GENERALS_ZH_PATH:-}" ]]; then
     fi
 fi
 
+if [[ -z "${CNC_GENERALS_ZH_PATH:-}" && -f "${CONFIG_DIR}/game_path.txt" ]]; then
+    _saved_path="$(head -n 1 "${CONFIG_DIR}/game_path.txt" | tr -d '\r\n')"
+    if has_big_files "${_saved_path}"; then
+        export CNC_GENERALS_ZH_PATH="$(with_trailing_slash "${_saved_path}")"
+    fi
+fi
 if [[ -z "${CNC_GENERALS_ZH_PATH:-}" && -n "${APPIMAGE_HOST_DIR}" ]] && has_big_files "${APPIMAGE_HOST_DIR}"; then
     export CNC_GENERALS_ZH_PATH="$(with_trailing_slash "${APPIMAGE_HOST_DIR}")"
 fi
 if [[ -z "${CNC_GENERALS_ZH_PATH:-}" ]] && has_big_files "${LAUNCH_DIR}"; then
     export CNC_GENERALS_ZH_PATH="$(with_trailing_slash "${LAUNCH_DIR}")"
+fi
+if [[ -z "${CNC_GENERALS_ZH_PATH:-}" ]] && has_big_files "${HOME}/DFG_ZeroHour"; then
+    export CNC_GENERALS_ZH_PATH="$(with_trailing_slash "${HOME}/DFG_ZeroHour")"
 fi
 if [[ -z "${CNC_GENERALS_ZH_PATH:-}" ]] && has_big_files "${HOME}/GeneralsX/GeneralsZH"; then
     export CNC_GENERALS_ZH_PATH="$(with_trailing_slash "${HOME}/GeneralsX/GeneralsZH")"
@@ -272,8 +314,14 @@ fi
 if [[ -z "${CNC_GENERALS_ZH_PATH:-}" ]] && has_big_files "${HOME}/GeneralsX/GeneralsMD"; then
     export CNC_GENERALS_ZH_PATH="$(with_trailing_slash "${HOME}/GeneralsX/GeneralsMD")"
 fi
+if [[ -z "${CNC_GENERALS_ZH_PATH:-}" && -x "${APPDIR}/usr/bin/dfg-online-login.sh" ]]; then
+    _picked="$("${APPDIR}/usr/bin/dfg-online-login.sh" --pick-gamedir || true)"
+    if [[ -n "${_picked}" ]] && has_big_files "${_picked}"; then
+        export CNC_GENERALS_ZH_PATH="$(with_trailing_slash "${_picked}")"
+    fi
+fi
 
-# Resolve base Generals path (CNC_GENERALS_PATH / CNC_GENERALS_INSTALLPATH)
+# Resolve base Generals path (supports both DFG_ZeroHour_GameFiles.zip ZH_Generals/ and ../Generals)
 if [[ -n "${CNC_GENERALS_PATH:-}" ]]; then
     if [[ ! -d "${CNC_GENERALS_PATH}" ]]; then
         echo "WARNING: CNC_GENERALS_PATH='${CNC_GENERALS_PATH}' does not exist; falling back to auto-detection"
@@ -286,11 +334,17 @@ fi
 if [[ -z "${CNC_GENERALS_PATH:-}" && -n "${CNC_GENERALS_INSTALLPATH:-}" && -d "${CNC_GENERALS_INSTALLPATH}" ]]; then
     export CNC_GENERALS_PATH="$(with_trailing_slash "${CNC_GENERALS_INSTALLPATH}")"
 fi
+if [[ -z "${CNC_GENERALS_PATH:-}" && -n "${CNC_GENERALS_ZH_PATH:-}" && -d "${CNC_GENERALS_ZH_PATH}ZH_Generals" ]]; then
+    export CNC_GENERALS_PATH="$(with_trailing_slash "${CNC_GENERALS_ZH_PATH}ZH_Generals")"
+fi
 if [[ -z "${CNC_GENERALS_PATH:-}" && -n "${CNC_GENERALS_ZH_PATH:-}" ]]; then
     _zh_parent="$(cd "${CNC_GENERALS_ZH_PATH}/.." && pwd)"
     if [[ -d "${_zh_parent}/Generals" ]]; then
         export CNC_GENERALS_PATH="$(with_trailing_slash "${_zh_parent}/Generals")"
     fi
+fi
+if [[ -z "${CNC_GENERALS_PATH:-}" && -d "${HOME}/DFG_ZeroHour/ZH_Generals" ]]; then
+    export CNC_GENERALS_PATH="$(with_trailing_slash "${HOME}/DFG_ZeroHour/ZH_Generals")"
 fi
 if [[ -z "${CNC_GENERALS_PATH:-}" && -d "${HOME}/GeneralsX/Generals" ]]; then
     export CNC_GENERALS_PATH="$(with_trailing_slash "${HOME}/GeneralsX/Generals")"
@@ -302,6 +356,11 @@ fi
 
 if [[ -n "${CNC_GENERALS_ZH_PATH:-}" ]]; then
     echo "INFO: AppImage assets path (ZH): ${CNC_GENERALS_ZH_PATH}"
+    # Sync DFG Zero Hour side-menu layout (includes synchronized Pause button)
+    if [[ -f "${APPDIR}/usr/share/generalsxzh/Window/GroupPanel.wnd" ]]; then
+        mkdir -p "${CNC_GENERALS_ZH_PATH}Window" 2>/dev/null || true
+        cp -f "${APPDIR}/usr/share/generalsxzh/Window/GroupPanel.wnd" "${CNC_GENERALS_ZH_PATH}Window/GroupPanel.wnd" 2>/dev/null || true
+    fi
     cd "${CNC_GENERALS_ZH_PATH}"
 fi
 if [[ -n "${CNC_GENERALS_PATH:-}" ]]; then
@@ -315,15 +374,15 @@ if [[ -z "${ALSOFT_DRIVERS:-}" ]]; then
     export ALSOFT_DRIVERS="pulse,alsa,oss,jack,null,wave"
 fi
 
-exec "${APPDIR}/usr/bin/GeneralsXZH" "$@"
+exec "${APPDIR}/usr/bin/GeneralsXZH" "${FILTERED_ARGS[@]}"
 EOF
 chmod +x "${APPDIR}/AppRun"
 
 cat > "${APPDIR}/GeneralsXZH.desktop" << 'EOF'
 [Desktop Entry]
 Type=Application
-Name=Command & Conquer Generals Zero Hour (GeneralsXZH)
-Comment=Cross-platform Generals Zero Hour runtime
+Name=DFG Zero Hour
+Comment=DFGaming unofficial GPLv3 Zero Hour engine (Linux x86_64)
 Exec=GeneralsXZH
 Icon=GeneralsXZH
 Categories=Game;StrategyGame;

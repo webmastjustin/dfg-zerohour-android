@@ -1,7 +1,7 @@
 name: Build Linux
 
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
 
 on:
@@ -15,8 +15,13 @@ on:
       package_format:
         required: false
         type: string
-        default: "gzip"
+        default: "appimage"
         description: "Artifact packaging format: gzip or appimage"
+      release_tag:
+        required: false
+        type: string
+        default: ""
+        description: "Optional GitHub Release tag (e.g. v1.0.3) to attach the Linux package to"
   workflow_dispatch:
     inputs:
       preset:
@@ -30,15 +35,22 @@ on:
         type: choice
         description: "Artifact packaging format"
         options:
-          - gzip
           - appimage
-        default: gzip
+          - gzip
+        default: appimage
+      release_tag:
+        type: string
+        required: false
+        default: ""
+        description: "Optional GitHub Release tag (e.g. v1.0.3) to attach the Linux package to"
 
 jobs:
   build-linux:
     name: ${{ matrix.game.id }}@${{ inputs.preset }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      VCPKG_COMMIT: "42e4e33e1505c9f47b58c21e0f557c1571b751ee"
     strategy:
       fail-fast: false
       matrix:
@@ -48,29 +60,38 @@ jobs:
             target: z_generals
             output: GeneralsXZH
             log_suffix: zh
-          - id: generalsx
-            value: Generals
-            target: g_generals
-            output: GeneralsX
-            log_suffix: generals
         package_format:
-          - ${{ inputs.package_format }}
+          - ${{ inputs.package_format || 'appimage' }}
 
     steps:
-      # GeneralsX @build GitHubCopilot 08/05/2026 Use Node 24 compatible GitHub Actions major versions to remove runner deprecation warnings.
       - name: Checkout Code
         uses: actions/checkout@v6
         with:
-          fetch-depth: 0
+          fetch-depth: 1
+
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h
 
       - name: Cache vcpkg
         id: cache-vcpkg
         uses: actions/cache@v5
         with:
-          path: /opt/vcpkg
-          key: vcpkg-linux-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-lock.json') }}
+          path: |
+            /opt/vcpkg
+            ~/.cache/vcpkg
+          key: vcpkg-linux-${{ runner.os }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json', 'vcpkg-lock.json') }}
           restore-keys: |
-            vcpkg-linux-${{ runner.os }}-
+            vcpkg-linux-${{ runner.os }}-${{ env.VCPKG_COMMIT }}-
+
+      - name: Cache ccache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ccache
+          key: ccache-linux-${{ inputs.preset }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-${{ inputs.preset }}-
 
       - name: Install Dependencies
         run: |
@@ -78,7 +99,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
             build-essential \
+            ccache \
             cmake \
+            meson \
+            glslang-tools \
             ninja-build \
             git \
             curl \
@@ -139,19 +163,23 @@ jobs:
 
       - name: Bootstrap vcpkg
         run: |
-          echo "Bootstrapping vcpkg..."
-          mkdir -p /opt/vcpkg
-          
-          # Check if vcpkg already cached
-          if [ ! -f /opt/vcpkg/vcpkg ]; then
-            echo "Cloning vcpkg from GitHub..."
+          set -euo pipefail
+          echo "Bootstrapping vcpkg at ${VCPKG_COMMIT}..."
+          if [ ! -d /opt/vcpkg/.git ]; then
+            sudo mkdir -p /opt/vcpkg
+            sudo chown -R "$(id -u):$(id -g)" /opt/vcpkg
             git clone https://github.com/microsoft/vcpkg.git /opt/vcpkg
-            git -C /opt/vcpkg checkout ffc071e0c08432c60c9b64f00334c0227667931b
-            echo "Running vcpkg bootstrap..."
-            /opt/vcpkg/bootstrap-vcpkg.sh -disableMetrics
-          else
-            echo "Using cached vcpkg"
           fi
+          CURRENT="$(git -C /opt/vcpkg rev-parse HEAD || echo none)"
+          if [ "$CURRENT" != "${VCPKG_COMMIT}" ]; then
+            git -C /opt/vcpkg fetch origin "${VCPKG_COMMIT}"
+            git -C /opt/vcpkg checkout "${VCPKG_COMMIT}"
+            rm -f /opt/vcpkg/vcpkg
+          fi
+          if [ ! -f /opt/vcpkg/vcpkg ]; then
+            /opt/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+          fi
+          ccache --max-size=4G || true
           
           export VCPKG_ROOT=/opt/vcpkg
           echo "VCPKG_ROOT=/opt/vcpkg" >> $GITHUB_ENV
@@ -159,14 +187,19 @@ jobs:
 
       - name: Configure CMake (Linux)
         run: |
+          set -o pipefail
           mkdir -p logs
-          cmake --preset ${{ inputs.preset }} 2>&1 | tee logs/configure_linux.log
+          cmake --preset ${{ inputs.preset }} \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache 2>&1 | tee logs/configure_linux.log
           echo "CMake configuration complete."
 
       - name: Build ${{ matrix.game.value }}
         run: |
+          set -o pipefail
           mkdir -p logs
           cmake --build build/${{ inputs.preset }} --target ${{ matrix.game.target }} 2>&1 | tee logs/build_${{ matrix.game.log_suffix }}_linux.log
+          ccache -s || true
           echo "Build complete."
 
       - name: Verify Build Artifacts
@@ -337,3 +370,22 @@ jobs:
           path: ${{ steps.artifact.outputs.path }}
           retention-days: 7
           if-no-files-found: warn
+
+      - name: Attach to GitHub Release
+        if: success() && inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          ARTIFACT_PATH: ${{ steps.artifact.outputs.path }}
+          FORMAT: ${{ matrix.package_format }}
+        run: |
+          set -euo pipefail
+          VER="${RELEASE_TAG#v}"
+          if [ "${FORMAT}" = "appimage" ]; then
+            ASSET="/tmp/dfg-zerohour-${VER}-linux-x86_64.AppImage"
+          else
+            ASSET="/tmp/dfg-zerohour-${VER}-linux-x86_64.tar"
+          fi
+          cp -f "${ARTIFACT_PATH}" "${ASSET}"
+          gh release upload "${RELEASE_TAG}" "${ASSET}" --clobber
+          echo "✅ Uploaded $(basename "${ASSET}") to release ${RELEASE_TAG}"

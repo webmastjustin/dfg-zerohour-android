@@ -1,7 +1,7 @@
 name: Build macOS
 
 permissions:
-  contents: read
+  contents: write
   pull-requests: read
 
 on:
@@ -12,6 +12,11 @@ on:
         type: string
         default: "macos-vulkan"
         description: "CMake preset for macOS"
+      release_tag:
+        required: false
+        type: string
+        default: ""
+        description: "Optional GitHub Release tag (e.g. v1.0.3) to attach the macOS zip to"
   workflow_dispatch:
     inputs:
       preset:
@@ -20,6 +25,11 @@ on:
         options:
           - macos-vulkan
         default: macos-vulkan
+      release_tag:
+        type: string
+        required: false
+        default: ""
+        description: "Optional GitHub Release tag (e.g. v1.0.3) to attach the macOS zip to"
 
 jobs:
   build-mac-app:
@@ -34,19 +44,14 @@ jobs:
             value: GeneralsMD
             target: z_generals
             output: GeneralsXZH
+            app_name: DFGZeroHour
             log_suffix: zh
-          - id: generalsx
-            value: Generals
-            target: g_generals
-            output: GeneralsX
-            log_suffix: generals
 
     steps:
-      # GeneralsX @build GitHubCopilot 08/05/2026 Use Node 24 compatible GitHub Actions major versions to remove runner deprecation warnings.
       - name: Checkout Code
         uses: actions/checkout@v6
         with:
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Cache brew packages
         id: cache-brew
@@ -57,10 +62,18 @@ jobs:
           restore-keys: |
             brew-macos-${{ runner.os }}-
 
+      - name: Cache ccache
+        uses: actions/cache@v5
+        with:
+          path: ~/Library/Caches/ccache
+          key: ccache-macos-${{ inputs.preset }}-${{ github.sha }}
+          restore-keys: |
+            ccache-macos-${{ inputs.preset }}-
+
       - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
         with:
-          vcpkgGitCommitId: 'ffc071e0c08432c60c9b64f00334c0227667931b'
+          vcpkgGitCommitId: '42e4e33e1505c9f47b58c21e0f557c1571b751ee'
 
       - name: Install Dependencies
         run: |
@@ -74,7 +87,8 @@ jobs:
           xcode-select -p || (echo "❌ Xcode command-line tools not installed"; exit 1)
           
           # Build tools
-          brew install cmake ninja meson pkg-config
+          brew install cmake ninja meson pkg-config ccache
+          ccache --max-size=4G || true
 
           # Autotools (required by vcpkg when building packages like gperf from source)
           brew install autoconf autoconf-archive automake libtool
@@ -308,7 +322,9 @@ jobs:
           echo "VULKAN_SDK=$VULKAN_SDK"
           echo "CC=$CC"
           echo "CXX=$CXX"
-          cmake --preset ${{ inputs.preset }} 2>&1 | tee logs/configure_macos.log
+          cmake --preset ${{ inputs.preset }} \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache 2>&1 | tee logs/configure_macos.log
           CONFIG_STATUS=${PIPESTATUS[0]}
           if [ $CONFIG_STATUS -eq 0 ]; then echo "✅ CMake configuration complete"; else echo "❌ CMake configuration failed"; exit 1; fi
 
@@ -366,7 +382,7 @@ jobs:
             ./scripts/build/macos/bundle-macos-generals.sh 2>&1 | tee logs/bundle_${{ matrix.game.log_suffix }}_macos.log
           fi
           BUNDLE_STATUS=${PIPESTATUS[0]}
-          OUTPUT_ZIP="${{ matrix.game.output }}-macos-arm64.zip"
+          OUTPUT_ZIP="${{ matrix.game.app_name }}-macos-arm64.zip"
           if [ $BUNDLE_STATUS -eq 0 ]; then
             echo "✅ Bundle completed successfully"
             if [ -f "${OUTPUT_ZIP}" ]; then
@@ -385,8 +401,8 @@ jobs:
       - name: Prepare .app Artifact
         if: success()
         run: |
-          OUTPUT_ZIP="${{ matrix.game.output }}-macos-arm64.zip"
-          APP_NAME="${{ matrix.game.output }}.app"
+          OUTPUT_ZIP="${{ matrix.game.app_name }}-macos-arm64.zip"
+          APP_NAME="${{ matrix.game.app_name }}.app"
           ARTIFACT_DIR="/tmp/macos-artifact-${{ matrix.game.id }}"
           rm -rf "${ARTIFACT_DIR}"
           mkdir -p "${ARTIFACT_DIR}"
@@ -402,7 +418,7 @@ jobs:
           echo "✅ Prepared app bundle artifact: ${ARTIFACT_DIR}/${APP_NAME}"
           du -sh "${ARTIFACT_DIR}/${APP_NAME}"
 
-          # GeneralsX @build fbraz3 27/03/2026 Archive .app as tar (no compression) to preserve symlinks and executable bits.
+          # Archive .app as tar (no compression) to preserve symlinks and executable bits.
           BUNDLE_TAR="${ARTIFACT_DIR}/${APP_NAME%.app}.tar"
           tar -C "${ARTIFACT_DIR}" -cf "${BUNDLE_TAR}" "${APP_NAME}"
           echo "✅ Archive ready: ${BUNDLE_TAR}"
@@ -423,3 +439,17 @@ jobs:
           path: /tmp/macos-artifact-${{ matrix.game.id }}/*.tar
           retention-days: 7
           if-no-files-found: warn
+
+      - name: Attach to GitHub Release
+        if: success() && inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          OUTPUT_ZIP: ${{ matrix.game.app_name }}-macos-arm64.zip
+        run: |
+          set -euo pipefail
+          VER="${RELEASE_TAG#v}"
+          ASSET="/tmp/dfg-zerohour-${VER}-macos-arm64.zip"
+          cp -f "${OUTPUT_ZIP}" "${ASSET}"
+          gh release upload "${RELEASE_TAG}" "${ASSET}" --clobber
+          echo "✅ Uploaded $(basename "${ASSET}") to release ${RELEASE_TAG}"

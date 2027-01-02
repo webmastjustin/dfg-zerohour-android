@@ -13,19 +13,18 @@
 #include "GameNetwork/GameSpyOverlay.h"
 #include "GameClient/Shell.h"
 #include "Common/GameEngine.h"
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 
 #if defined(__ANDROID__)
 #include <SDL3/SDL.h>
-#include <cstdio>
-#include <cstring>
 #endif
 
-#if defined(__ANDROID__)
 namespace
 {
-	struct AndroidSession
+	struct StoredOnlineSession
 	{
 		std::string sessionToken;
 		std::string userId;
@@ -38,27 +37,57 @@ namespace
 		std::string apiBase;
 	};
 
-	// Mirrors SDL3Main.cpp's gamedata_path.txt reader: the Android launcher
-	// (GeneralsOnlineActivity.java) writes this plain "key=value" marker file
-	// straight into getFilesDir() -- the same directory
-	// SDL_GetAndroidInternalStoragePath() resolves to -- there is no JNI
-	// plumbing involved on either side, just a shared filesystem convention.
-	bool ReadAndroidSession(AndroidSession& outSession)
+	std::string MarkerPath()
 	{
-		const char* internalPath = SDL_GetAndroidInternalStoragePath();
-		if (internalPath == nullptr)
+		if (const char* envPath = std::getenv("DFG_ONLINE_SESSION_FILE"))
 		{
-			fprintf(stderr, "DEBUG-ONLINE: ReadAndroidSession bail -- SDL_GetAndroidInternalStoragePath() returned null\n");
+			if (envPath[0] != '\0')
+			{
+				return std::string(envPath);
+			}
+		}
+#if defined(__ANDROID__)
+		const char* internalPath = SDL_GetAndroidInternalStoragePath();
+		return internalPath != nullptr ? std::string(internalPath) + "/generalsonline_session.txt" : std::string();
+#elif defined(__APPLE__)
+		const char* home = std::getenv("HOME");
+		return (home != nullptr && home[0] != '\0')
+			? std::string(home) + "/Library/Application Support/DFGZeroHour/generalsonline_session.txt"
+			: std::string();
+#elif defined(_WIN32)
+		const char* appData = std::getenv("APPDATA");
+		return (appData != nullptr && appData[0] != '\0')
+			? std::string(appData) + "\\DFGZeroHour\\generalsonline_session.txt"
+			: std::string();
+#else
+		const char* xdg = std::getenv("XDG_CONFIG_HOME");
+		if (xdg != nullptr && xdg[0] != '\0')
+		{
+			return std::string(xdg) + "/dfg-zerohour/generalsonline_session.txt";
+		}
+		const char* home = std::getenv("HOME");
+		return (home != nullptr && home[0] != '\0')
+			? std::string(home) + "/.config/dfg-zerohour/generalsonline_session.txt"
+			: std::string();
+#endif
+	}
+
+	// Reads the plain "key=value" session marker written by the Android launcher
+	// or the desktop DFG Online Sign In helper.
+	bool ReadStoredSession(StoredOnlineSession& outSession)
+	{
+		const std::string markerPath = MarkerPath();
+		if (markerPath.empty())
+		{
+			fprintf(stderr, "DEBUG-ONLINE: ReadStoredSession bail -- MarkerPath() returned empty\n");
 			fflush(stderr);
 			return false;
 		}
 
-		char markerPath[1024];
-		snprintf(markerPath, sizeof(markerPath), "%s/generalsonline_session.txt", internalPath);
-		FILE* f = fopen(markerPath, "r");
+		FILE* f = fopen(markerPath.c_str(), "r");
 		if (f == nullptr)
 		{
-			fprintf(stderr, "DEBUG-ONLINE: ReadAndroidSession bail -- could not open '%s' (not signed in yet?)\n", markerPath);
+			fprintf(stderr, "DEBUG-ONLINE: ReadStoredSession bail -- could not open '%s' (not signed in yet?)\n", markerPath.c_str());
 			fflush(stderr);
 			return false;
 		}
@@ -94,13 +123,12 @@ namespace
 		fclose(f);
 
 		bool bValid = !outSession.sessionToken.empty() && !outSession.wsUri.empty();
-		fprintf(stderr, "DEBUG-ONLINE: ReadAndroidSession parsed '%s' -- hasToken=%d hasWsUri=%d valid=%d\n",
-			markerPath, !outSession.sessionToken.empty(), !outSession.wsUri.empty(), (int)bValid);
+		fprintf(stderr, "DEBUG-ONLINE: ReadStoredSession parsed '%s' -- hasToken=%d hasWsUri=%d valid=%d\n",
+			markerPath.c_str(), !outSession.sessionToken.empty(), !outSession.wsUri.empty(), (int)bValid);
 		fflush(stderr);
 		return bValid;
 	}
 }
-#endif // __ANDROID__
 
 void GeneralsOnline_GetDeviceIdentity(std::string& outMachineGuid,
 	std::string& outMacAddr, std::string& outVolSerial)
@@ -109,14 +137,6 @@ void GeneralsOnline_GetDeviceIdentity(std::string& outMachineGuid,
 	outMacAddr.clear();
 	outVolSerial.clear();
 
-#if defined(__ANDROID__)
-	// Read once and keep. This is called from the auth path, which can run
-	// on every session refresh; the marker file only changes at sign-in, and
-	// a sign-in means a fresh process anyway.
-	//
-	// Deliberately ignores ReadAndroidSession's validity result: a refresh
-	// runs precisely when the session token has gone stale, and the identity
-	// fields are still the right ones to send in that case.
 	static bool s_read = false;
 	static std::string s_machineGuid;
 	static std::string s_macAddr;
@@ -124,8 +144,8 @@ void GeneralsOnline_GetDeviceIdentity(std::string& outMachineGuid,
 
 	if (!s_read)
 	{
-		AndroidSession session;
-		ReadAndroidSession(session);
+		StoredOnlineSession session;
+		ReadStoredSession(session);
 		s_machineGuid = session.machineGuid;
 		s_macAddr = session.macAddr;
 		s_volSerial = session.volSerial;
@@ -135,18 +155,11 @@ void GeneralsOnline_GetDeviceIdentity(std::string& outMachineGuid,
 	outMachineGuid = s_machineGuid;
 	outMacAddr = s_macAddr;
 	outVolSerial = s_volSerial;
-#endif
 }
 
 #if defined(__ANDROID__)
 namespace
 {
-	std::string MarkerPath()
-	{
-		const char* internalPath = SDL_GetAndroidInternalStoragePath();
-		return internalPath != nullptr ? std::string(internalPath) + "/generalsonline_session.txt" : std::string();
-	}
-
 	// Launchers up to 1.3.0 keep the refresh token only in their SharedPreferences, an XML file in
 	// this same app's data directory (files/../shared_prefs). A JWT is [A-Za-z0-9._-] only, so it
 	// needs no XML unescaping.
@@ -192,14 +205,14 @@ namespace
 bool GeneralsOnline_ReadStoredRefreshToken(std::string& outRefreshToken)
 {
 	outRefreshToken.clear();
-#if defined(__ANDROID__)
-	AndroidSession session;
-	ReadAndroidSession(session);
+	StoredOnlineSession session;
+	ReadStoredSession(session);
 	if (!session.refreshToken.empty())
 	{
 		outRefreshToken = session.refreshToken;
 		return true;
 	}
+#if defined(__ANDROID__)
 	return ReadRefreshTokenFromLauncherPrefs(outRefreshToken);
 #else
 	return false;
@@ -208,7 +221,6 @@ bool GeneralsOnline_ReadStoredRefreshToken(std::string& outRefreshToken)
 
 bool GeneralsOnline_StoreRenewedSession(const std::string& sessionToken, const std::string& refreshToken)
 {
-#if defined(__ANDROID__)
 	std::string path = MarkerPath();
 	if (path.empty())
 	{
@@ -253,25 +265,15 @@ bool GeneralsOnline_StoreRenewedSession(const std::string& sessionToken, const s
 		return false;
 	}
 	return true;
-#else
-	(void)sessionToken;
-	(void)refreshToken;
-	return false;
-#endif
 }
 
 bool TryStartGeneralsOnline()
 {
-#if defined(__ANDROID__)
 	fprintf(stderr, "DEBUG-ONLINE: TryStartGeneralsOnline enter\n");
 	fflush(stderr);
-	AndroidSession session;
-	if (!ReadAndroidSession(session))
+	StoredOnlineSession session;
+	if (!ReadStoredSession(session))
 	{
-		// Not signed in yet -- the player needs to use the GeneralsOnline
-		// Account screen in the Settings app first. Fall through to the
-		// legacy path (which will show its own "can't connect" message);
-		// a friendlier prompt here is a follow-up.
 		fprintf(stderr, "DEBUG-ONLINE: TryStartGeneralsOnline -- no valid session, falling through to legacy path\n");
 		fflush(stderr);
 		return false;
@@ -286,29 +288,11 @@ bool TryStartGeneralsOnline()
 		NGMP_OnlineServicesManager::GetInstance()->Init();
 	}
 
-	// GeneralsX @bugfix Android port 10/07/2026 the launcher already exchanged
-	// its device code for a session token before the game even started; that
-	// token was being read from the marker file and then silently discarded
-	// here, so NGMP_OnlineServices_AuthInterface::IsLoggedIn() stayed false
-	// and every authenticated call (GetFriendsList/GetBlockList, fired right
-	// after WS connect below) went out with no Authorization header and got
-	// rejected 401 by the server (confirmed via a real device log).
 	NGMP_OnlineServices_AuthInterface* pAuthInterface = NGMP_OnlineServicesManager::GetInterface<NGMP_OnlineServices_AuthInterface>();
 	if (pAuthInterface != nullptr)
 	{
 		int64_t userID = static_cast<int64_t>(std::strtoll(session.userId.c_str(), nullptr, 10));
 		pAuthInterface->SetExternalSession(session.sessionToken, userID, session.displayName);
-
-		// GeneralsX @bugfix Android port 11/07/2026 upstream's real login
-		// flow (NGMP_OnlineServices_AuthInterface::BeginLogin()) always calls
-		// this before reaching the Welcome screen -- it's what actually
-		// fetches the MOTD (ProcessMOTD()) that WOLWelcomeMenu.cpp's news
-		// listbox reads. Our Android glue bypasses BeginLogin() entirely
-		// (the launcher already has a session token), so the MOTD was never
-		// fetched and the listbox only ever showed its fallback string.
-		// This call doesn't need auth (empty headers) and doesn't block --
-		// it races the WebSocket connect below, but a single small MOTD GET
-		// is comfortably faster in practice.
 		pAuthInterface->GoToDetermineNetworkCaps();
 	}
 
@@ -322,11 +306,6 @@ bool TryStartGeneralsOnline()
 		fflush(stderr);
 		NGMP_OnlineServicesManager::GetInstance()->OnLogin(ELoginResult::Success, wsUri.c_str(), []()
 			{
-				// GeneralsX @feature Android port 11/07/2026 the real upstream
-				// WOLWelcomeMenu (ported from GeneralsOnlineDevelopmentTeam/
-				// GameClient) replaces our earlier hand-rolled GeneralsOnlineHome
-				// screen -- same entry point upstream's own MainMenu -> Online
-				// button flow uses.
 				fprintf(stderr, "DEBUG-ONLINE: OnLogin callback fired, pushing WOLWelcomeMenu.wnd\n");
 				fflush(stderr);
 				ClearGSMessageBoxes();
@@ -336,11 +315,6 @@ bool TryStartGeneralsOnline()
 		fflush(stderr);
 	};
 
-	// GeneralsX @bugfix Android port 03/10/2026 The marker's session token can be close to its
-	// fifteen-minute expiry, or past it (the launcher's launch-time refresh failed, or the game sat
-	// in the main menu): renew it before connecting with it. If it cannot be renewed and is already
-	// dead, connecting would only be refused (HTTP 401 on the WebSocket upgrade): say so instead,
-	// and give the main menu back.
 	if (pAuthInterface != nullptr && pAuthInterface->SessionTokenExpiresWithin(60))
 	{
 		fprintf(stderr, "DEBUG-ONLINE: TryStartGeneralsOnline -- session token (nearly) expired, renewing first\n");
@@ -363,23 +337,16 @@ bool TryStartGeneralsOnline()
 	}
 
 	return true;
-#else
-	return false;
-#endif
 }
 
 std::string GeneralsOnline_GetCustomApiBase()
 {
-#if defined(__ANDROID__)
-	AndroidSession session;
-	ReadAndroidSession(session);
+	StoredOnlineSession session;
+	ReadStoredSession(session);
 	std::string base = session.apiBase;
 	while (!base.empty() && base.back() == '/')
 	{
 		base.pop_back();
 	}
 	return base;
-#else
-	return std::string();
-#endif
 }

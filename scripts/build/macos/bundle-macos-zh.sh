@@ -19,7 +19,9 @@ DXVK_D3D8_LIB_MESON="${BUILD_DIR}/_deps/dxvk-build-macos/src/d3d8/libdxvk_d3d8.0
 DXVK_D3D9_LIB_MESON="${BUILD_DIR}/_deps/dxvk-build-macos/src/d3d9/libdxvk_d3d9.0.dylib"
 BINARY_SRC="${BUILD_DIR}/GeneralsMD/GeneralsXZH"
 DXVK_CONF_SRC="${PROJECT_ROOT}/resources/dxvk/dxvk.conf"
-OUTPUT_ZIP="${PROJECT_ROOT}/GeneralsXZH-macos-arm64.zip"
+GROUP_PANEL_WND_SRC="${PROJECT_ROOT}/android/app/src/main/assets/gamedata/Window/GroupPanel.wnd"
+LOGIN_HELPER_SRC="${PROJECT_ROOT}/scripts/desktop/dfg-online-login.sh"
+OUTPUT_ZIP="${PROJECT_ROOT}/DFGZeroHour-macos-arm64.zip"
 
 DXVK_D3D8_LIB="${DXVK_D3D8_LIB_INSTALL}"
 DXVK_D3D9_LIB="${DXVK_D3D9_LIB_INSTALL}"
@@ -187,7 +189,7 @@ else
 fi
 
 # GeneralsX @feature Copilot 19/03/2026 Produce a macOS .app bundle with internal runtime env defaults.
-APP_NAME="GeneralsXZH"
+APP_NAME="DFGZeroHour"
 APP_DIR_NAME="${APP_NAME}.app"
 INCLUDE_EXTERNAL_DYLIBS="${GX_BUNDLE_INCLUDE_EXTERNAL_DYLIBS:-1}"
 
@@ -222,15 +224,15 @@ cat > "${CONTENTS_DIR}/Info.plist" <<'PLIST'
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>GeneralsXZH</string>
+    <string>DFG Zero Hour</string>
     <key>CFBundleDisplayName</key>
-    <string>GeneralsXZH</string>
+    <string>DFG Zero Hour</string>
     <key>CFBundleIdentifier</key>
-    <string>com.generalsx.generalsxzh</string>
+    <string>com.dfgaming.zerohour</string>
     <key>CFBundleVersion</key>
-    <string>0.1.0</string>
+    <string>1.0.3</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.1.0</string>
+    <string>1.0.3</string>
     <key>CFBundleExecutable</key>
     <string>run.sh</string>
     <key>CFBundleIconFile</key>
@@ -343,6 +345,18 @@ else
     echo "WARNING: ${DXVK_CONF_SRC} not found - terrain shaders may fail on macOS"
 fi
 
+# DFG Zero Hour side-menu layout (includes synchronized Pause button) & Online login helper
+if [[ -f "${GROUP_PANEL_WND_SRC}" ]]; then
+    echo "  + Window/GroupPanel.wnd"
+    mkdir -p "${RESOURCES_DIR}/Window"
+    cp "${GROUP_PANEL_WND_SRC}" "${RESOURCES_DIR}/Window/GroupPanel.wnd"
+fi
+if [[ -f "${LOGIN_HELPER_SRC}" ]]; then
+    echo "  + dfg-online-login.sh"
+    cp "${LOGIN_HELPER_SRC}" "${RESOURCES_DIR}/dfg-online-login.sh"
+    chmod +x "${RESOURCES_DIR}/dfg-online-login.sh"
+fi
+
 # GeneralsX @bugfix Copilot 24/03/2026 Bundle Fontconfig config so FreeType/Fontconfig font matching works in app launcher runtime.
 # GeneralsX @bugfix Copilot 24/03/2026 Guard Fontconfig conf.d copy so missing directory does not break bundling under set -e.
 if [[ -f "${FONTCONFIG_ETC_DIR}/fonts.conf" ]]; then
@@ -399,18 +413,66 @@ if [[ -f "${RESOURCES_DIR}/MoltenVK_icd.json" ]]; then
     export VK_DRIVER_FILES="${RESOURCES_DIR}/MoltenVK_icd.json"
 fi
 
-# GeneralsX @bugfix BenderAI 01/04/2026 Select default Zero Hour asset path by .big presence, with GeneralsMD fallback.
-# Default asset paths matching the standard macOS deploy layout (allow user override)
-export CNC_GENERALS_PATH="${CNC_GENERALS_PATH:-${HOME}/GeneralsX/Generals}"
-if [[ -z "${CNC_GENERALS_ZH_PATH:-}" ]]; then
-    if [[ -d "${HOME}/GeneralsX/GeneralsZH" && -n "$(compgen -G "${HOME}/GeneralsX/GeneralsZH/*.big" 2>/dev/null)" ]]; then
-        export CNC_GENERALS_ZH_PATH="${HOME}/GeneralsX/GeneralsZH"
-    elif [[ -d "${HOME}/GeneralsX/GeneralsMD" && -n "$(compgen -G "${HOME}/GeneralsX/GeneralsMD/*.big" 2>/dev/null)" ]]; then
-        export CNC_GENERALS_ZH_PATH="${HOME}/GeneralsX/GeneralsMD"
-    elif [[ -d "${HOME}/GeneralsX/GeneralsZH" ]]; then
-        export CNC_GENERALS_ZH_PATH="${HOME}/GeneralsX/GeneralsZH"
+# DFG Zero Hour Online session + first-run sign-in dialog
+CONFIG_DIR="${HOME}/Library/Application Support/DFGZeroHour"
+mkdir -p "${CONFIG_DIR}"
+export DFG_ONLINE_SESSION_FILE="${DFG_ONLINE_SESSION_FILE:-${CONFIG_DIR}/generalsonline_session.txt}"
+
+LOGIN_ONLY=0
+FILTERED_ARGS=()
+for arg in "$@"; do
+    if [[ "${arg}" == "--login" ]]; then
+        LOGIN_ONLY=1
     else
+        FILTERED_ARGS+=("${arg}")
+    fi
+done
+
+if [[ "${LOGIN_ONLY}" == "1" || "${DFG_RELOGIN:-0}" == "1" ]]; then
+    if [[ -x "${RESOURCES_DIR}/dfg-online-login.sh" ]]; then
+        "${RESOURCES_DIR}/dfg-online-login.sh" --login || true
+    fi
+    [[ "${LOGIN_ONLY}" == "1" ]] && exit 0
+elif [[ "${DFG_SKIP_LOGIN_PROMPT:-0}" != "1" && -x "${RESOURCES_DIR}/dfg-online-login.sh" ]]; then
+    "${RESOURCES_DIR}/dfg-online-login.sh" --ensure || true
+fi
+
+has_big_files() {
+    [[ -d "$1" ]] && compgen -G "$1/*.big" >/dev/null 2>&1
+}
+
+# Resolve Zero Hour assets path (supports ~/DFG_ZeroHour, saved game_path.txt, ~/GeneralsX/GeneralsZH, or folder picker)
+if [[ -z "${CNC_GENERALS_ZH_PATH:-}" && -f "${CONFIG_DIR}/game_path.txt" ]]; then
+    _saved_path="$(head -n 1 "${CONFIG_DIR}/game_path.txt" | tr -d '\r\n')"
+    if has_big_files "${_saved_path}"; then
+        export CNC_GENERALS_ZH_PATH="${_saved_path}"
+    fi
+fi
+if [[ -z "${CNC_GENERALS_ZH_PATH:-}" ]]; then
+    if has_big_files "${HOME}/DFG_ZeroHour"; then
+        export CNC_GENERALS_ZH_PATH="${HOME}/DFG_ZeroHour"
+    elif has_big_files "${HOME}/GeneralsX/GeneralsZH"; then
+        export CNC_GENERALS_ZH_PATH="${HOME}/GeneralsX/GeneralsZH"
+    elif has_big_files "${HOME}/GeneralsX/GeneralsMD"; then
         export CNC_GENERALS_ZH_PATH="${HOME}/GeneralsX/GeneralsMD"
+    elif [[ -x "${RESOURCES_DIR}/dfg-online-login.sh" ]]; then
+        _picked="$("${RESOURCES_DIR}/dfg-online-login.sh" --pick-gamedir || true)"
+        if [[ -n "${_picked}" ]] && has_big_files "${_picked}"; then
+            export CNC_GENERALS_ZH_PATH="${_picked}"
+        fi
+    fi
+fi
+
+# Resolve base Generals path (supports both DFG_ZeroHour_GameFiles.zip ZH_Generals/ and ~/GeneralsX/Generals)
+if [[ -z "${CNC_GENERALS_PATH:-}" ]]; then
+    if [[ -n "${CNC_GENERALS_ZH_PATH:-}" && -d "${CNC_GENERALS_ZH_PATH}/ZH_Generals" ]]; then
+        export CNC_GENERALS_PATH="${CNC_GENERALS_ZH_PATH}/ZH_Generals"
+    elif [[ -n "${CNC_GENERALS_ZH_PATH:-}" && -d "$(dirname "${CNC_GENERALS_ZH_PATH}")/Generals" ]]; then
+        export CNC_GENERALS_PATH="$(dirname "${CNC_GENERALS_ZH_PATH}")/Generals"
+    elif [[ -d "${HOME}/DFG_ZeroHour/ZH_Generals" ]]; then
+        export CNC_GENERALS_PATH="${HOME}/DFG_ZeroHour/ZH_Generals"
+    else
+        export CNC_GENERALS_PATH="${HOME}/GeneralsX/Generals"
     fi
 fi
 
@@ -430,35 +492,43 @@ if [[ -f "${RESOURCES_DIR}/fontconfig/fonts.conf" ]]; then
 fi
 
 # Run from the detected Zero Hour asset root when available.
-if [[ -d "${CNC_GENERALS_ZH_PATH}" ]]; then
+if [[ -n "${CNC_GENERALS_ZH_PATH:-}" && -d "${CNC_GENERALS_ZH_PATH}" ]]; then
+    # Sync DFG Zero Hour side-menu layout (includes synchronized Pause button)
+    if [[ -f "${RESOURCES_DIR}/Window/GroupPanel.wnd" ]]; then
+        mkdir -p "${CNC_GENERALS_ZH_PATH}/Window" 2>/dev/null || true
+        cp -f "${RESOURCES_DIR}/Window/GroupPanel.wnd" "${CNC_GENERALS_ZH_PATH}/Window/GroupPanel.wnd" 2>/dev/null || true
+    fi
     cd "${CNC_GENERALS_ZH_PATH}"
-
-    # SagePatch INI override: the engine now auto-creates SagePatch.ini with
-    # defaults in the user data directory on first run.
 fi
 
-exec "${BIN_DIR}/GeneralsXZH" "$@"
+exec "${BIN_DIR}/GeneralsXZH" "${FILTERED_ARGS[@]}"
 WRAPPER
 chmod +x "${MACOS_DIR}/run.sh"
 
 # Keep compatibility with direct calls using the game name.
 ln -sf run.sh "${MACOS_DIR}/GeneralsXZH"
 
-# Helper CLI launcher for terminal-based local tests.
-echo "  + run.sh"
+# Helper CLI launcher and double-clickable DFG Online Sign In script.
+echo "  + run.sh & DFG Online Sign In.command"
 cat > "${STAGE_DIR}/run.sh" << 'RUNNER'
 #!/bin/bash
-# GeneralsX @feature Copilot 19/03/2026 Helper runner for launching the generated .app from terminal.
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-exec "${SCRIPT_DIR}/GeneralsXZH.app/Contents/MacOS/run.sh" "$@"
+exec "${SCRIPT_DIR}/DFGZeroHour.app/Contents/MacOS/run.sh" "$@"
 RUNNER
 chmod +x "${STAGE_DIR}/run.sh"
+
+cat > "${STAGE_DIR}/DFG Online Sign In.command" << 'LOGINCMD'
+#!/bin/bash
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+exec "${SCRIPT_DIR}/DFGZeroHour.app/Contents/Resources/dfg-online-login.sh" --login
+LOGINCMD
+chmod +x "${STAGE_DIR}/DFG Online Sign In.command"
 
 # Create zip
 echo ""
 echo "Creating ${OUTPUT_ZIP}..."
 rm -f "${OUTPUT_ZIP}"
-(cd "${STAGE_DIR}" && zip -r "${OUTPUT_ZIP}" "${APP_DIR_NAME}" run.sh)
+(cd "${STAGE_DIR}" && zip -r "${OUTPUT_ZIP}" "${APP_DIR_NAME}" run.sh "DFG Online Sign In.command")
 
 echo ""
 echo "Bundle complete: ${OUTPUT_ZIP}"
