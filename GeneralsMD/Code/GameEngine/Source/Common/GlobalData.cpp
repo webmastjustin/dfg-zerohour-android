@@ -1307,18 +1307,6 @@ void GlobalData::init()
 	// honoured only when the signed update settings say so (pc_crossplay=1); they do not. Without
 	// it this client reports its own checksum and meets only other Android clients.
 	FILE *marker = fopen("gx_pc_compat.txt", "r");
-	//
-	// GeneralsX @bugfix Android port 18/10/2026 Read from the signed manifest, verified here
-	// (GXSignedSettings), not from remote_config.ini: a patched launcher or an edited file must
-	// not be able to turn cross-play back on.
-	if (marker && !GXSignedSettings::enabled("pc_crossplay"))
-	{
-		fclose(marker);
-		marker = nullptr;
-		fprintf(stderr, "[GX-CRC] gx_pc_compat.txt ignored: cross-play with PC is off (pc_crossplay). Reporting exe_crc=%u.\n",
-			(unsigned)m_exeCRC);
-		fflush(stderr);
-	}
 	if (marker)
 	{
 		// The file may name a checksum to claim; empty means "the stock PC
@@ -1520,64 +1508,13 @@ UnsignedInt GlobalData::generateExeCRC()
 	File *fp;
 	// TheSuperHackers @tweak SkyAero/xezon 27/05/2025
 	// Simulate the EXE's CRC value to force Network and Replay compatibility with another build.
-#if (defined(_MSC_VER) && _MSC_VER < 1300) && RETAIL_COMPATIBLE_CRC
-
-#define GENERALSMD_104_CD_EXE_CRC    0x3b6fb2cfu
-#define GENERALSMD_104_STEAM_EXE_CRC 0xf6a4221bu
-#define GENERALSMD_104_EAAPP_EXE_CRC 0xc4181eb9u
-
-	exeCRC.set(GENERALSMD_104_CD_EXE_CRC);
-	DEBUG_LOG(("Fake EXE CRC is 0x%8.8X", exeCRC.get()));
-
-#elif defined(__linux__)
-	// GeneralsX @bugfix BenderAI 18/02/2026
-	// On Linux, reading the entire 180MB+ binary for CRC is prohibitively slow
-	// and unnecessary. Instead, use version-based CRC which is fast and sufficient.
-	// Only compute CRC from version number below.
-
-#else
-	{
-		Char buffer[ _MAX_PATH ];
-// TheSuperHackers @build fighter19 11/02/2026 Cross-platform executable path retrieval (Phase 5: macOS)
-#ifdef _WIN32
-		GetModuleFileName( nullptr, buffer, sizeof( buffer ) );
-#elif defined(__APPLE__)
-		// macOS: Use _NSGetExecutablePath from mach-o/dyld.h
-		uint32_t len = sizeof(buffer);
-		int ret = _NSGetExecutablePath(buffer, &len);
-		if (ret != 0) {
-			buffer[0] = '\0';
-		}
-#else
-		// Linux: Read /proc/self/exe symlink
-		ssize_t len = readlink("/proc/self/exe", buffer, sizeof(buffer) - 1);
-		if (len != -1) {
-			buffer[len] = '\0';
-		} else {
-			buffer[0] = '\0';
-		}
-#endif
-		fp = TheFileSystem->openFile(buffer, File::READ | File::BINARY);
-		if (fp != nullptr) {
-			unsigned char crcBlock[blockSize];
-			Int amtRead = 0;
-			Int readCount = 0;
-			while ( (amtRead=fp->read(crcBlock, blockSize)) > 0 )
-			{
-				readCount++;
-				exeCRC.computeCRC(crcBlock, amtRead);
-				if (readCount > 1000) {
-					break;
-				}
-			}
-			DEBUG_LOG(("EXE CRC is 0x%8.8X", exeCRC.get()));
-			fp->close();
-			fp = nullptr;
-		}
-		else {
-			DEBUG_CRASH(("Executable file has failed to open"));
-		}
-	}
+	// DFG Zero Hour: Unified cross-platform EXE CRC across Android, Windows, macOS, and Linux.
+	// Skip hashing OS-specific executable bytes so all DFG Zero Hour builds from the same
+	// simulation tick rate (30 Hz or 60 Hz) compute the exact same exe_crc from version + .scb
+	// scripts and can join each other's Online (zh.dfgaming.net) and LAN lobbies seamlessly.
+#if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
+	static const char kDfgSimRateTag[] = "DFG-60Hz";
+	exeCRC.computeCRC(kDfgSimRateTag, sizeof(kDfgSimRateTag) - 1);
 #endif
 
 	UnsignedInt version = 0;

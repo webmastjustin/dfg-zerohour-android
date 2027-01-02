@@ -275,7 +275,7 @@ static const GXEnglishDefault s_gxEnglishDefaults[] =
 	{ "GX:FilterAOD", L"Filter: AOD" },
 	{ "GX:NoRooms", L"ERROR: No rooms are available. Try logging in again." },
 	{ "GX:LobbyListOutdated", L"Your lobby list is outdated. Hit refresh to see the latest servers." },
-	{ "GX:JoinPcHost", L"Games hosted on the PC client cannot be joined from Android: cross-play with the PC is switched off at the GeneralsOnline developers' request. Games hosted from Android can be joined normally." },
+	{ "GX:JoinPcHost", L"Cannot join: host is running a different DFG Zero Hour version or simulation rate (30 Hz vs 60 Hz). Make sure all players are on v1.0.4+ and set to 30 Hz for cross-play." },
 	{ "GX:JoinModded", L"You have modified INI files or a modification." },
 	{ "GX:JoinIniDiffers", L"This game's data differs from yours: its host plays with other game files or a mod. Games whose host has the same files as you can be joined." },
 	{ "GX:FriendsListFull", L"Cannot send a friend request: your friends list is full." },

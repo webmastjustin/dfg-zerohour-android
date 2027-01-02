@@ -256,6 +256,10 @@
     <string name="online_datapacks_delete_no_record">Nothing to delete: there is no record of an install by this launcher.</string>
     <string name="online_datapacks_switch_failed">Could not change the setting. Check that the game data folder is writable.</string>
     <string name="online_card_crossplay">Cross-platform play</string>
+    <string name="dfg_crossplay_enabled_chip">Cross-play enabled (Android · Windows · macOS · Linux)</string>
+    <string name="dfg_crossplay_hz_30_ok">Simulation rate: 30 Hz — matches DFG Windows, macOS &amp; Linux</string>
+    <string name="dfg_crossplay_hz_60_warn">Simulation rate: 60 Hz — switch to 30 Hz in Graphics to cross-play with PC/Mac/Linux</string>
+    <string name="dfg_crossplay_help">All DFG Zero Hour builds (v1.0.4+) share the same cross-platform engine checksum at 30 Hz so Android, Windows, macOS, and Linux players can host and join each other on zh.dfgaming.net and Private LAN/VPN. Keep mods and Community Data Patch matching on all devices.</string>
     <string name="online_crossplay_help">Games hosted by the Windows client normally refuse this device, because the two are different programs and their EXE checksums can never match.</string>
     <string name="online_crossplay_patch_found">Community data patch installed</string>
     <string name="online_crossplay_patch_missing">Community data patch missing — tap Update</string>

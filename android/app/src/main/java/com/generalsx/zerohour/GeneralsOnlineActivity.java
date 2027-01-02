@@ -546,95 +546,28 @@ public class GeneralsOnlineActivity extends Activity {
         UiKit.sectionHeader(card, R.drawable.ic_gzh_globe,
             getString(R.string.online_card_crossplay), false);
 
-        // GeneralsX @tweak Android port 18/10/2026 Cross-play with PC is off at the GeneralsOnline
-        // developers' request: the engine ignores the marker unless the signed settings carry
-        // pc_crossplay=1 (GlobalData::init). The card stays, with the switch shown off and
-        // disabled and the reason under it, so players see why rather than a feature gone missing.
-        if (!UpdateManager.featureEnabled(this, "pc_crossplay", false)) {
-            com.google.android.material.materialswitch.MaterialSwitch off = UiKit.switchRow(card,
-                getString(R.string.online_switch_crossplay),
-                getString(R.string.online_crossplay_off));
-            off.setChecked(false);
-            off.setEnabled(false);
-            return;
-        }
+        // DFG Zero Hour: All four platforms (Android, Windows, macOS, Linux) share the
+        // same cross-platform EXE checksum at 30 Hz so players can host and join freely
+        // on zh.dfgaming.net and Private LAN/VPN.
+        UiKit.chip(card, R.drawable.ic_gzh_check,
+            getString(R.string.dfg_crossplay_enabled_chip),
+            R.color.gzh_status_ok, R.color.gzh_surface_container_high);
 
-        UiKit.supporting(card, getString(R.string.online_crossplay_help));
-
-        // GeneralsX @feature Android port 13/09/2026 The EXE checksum is only half
-        // of what a PC-hosted game checks; the other half is the INI checksum, and
-        // that one this device can genuinely match rather than claim. The PC client
-        // mounts a community data patch it downloads into its user-data folder, so a
-        // retail-only install computes a different number and is turned away no
-        // matter what it reports for the EXE. Nothing here can fetch that file, so
-        // say plainly whether it is present -- before the game-folder check below,
-        // because the patch lives in the user-data folder either way.
-        final boolean havePatch = DataPackInstaller.communityPatchFile().isFile();
-        crossPlayPatchChip = UiKit.chip(card,
-            havePatch ? R.drawable.ic_gzh_check : R.drawable.ic_gzh_info,
-            getString(havePatch
-                ? R.string.online_crossplay_patch_found
-                : R.string.online_crossplay_patch_missing),
-            havePatch ? R.color.gzh_status_ok : R.color.gzh_status_warn,
-            R.color.gzh_surface_container_high);
-
-        final File marker = crossPlayMarkerFile();
-        if (marker == null) {
-            UiKit.chip(card, R.drawable.ic_gzh_info,
-                getString(R.string.setup_diagnostics_no_folder),
-                R.color.gzh_status_warn, R.color.gzh_surface_container_high);
-            return;
-        }
-
-        com.google.android.material.materialswitch.MaterialSwitch sw = UiKit.switchRow(card,
-            getString(R.string.online_switch_crossplay),
-            getString(R.string.online_switch_crossplay_desc));
-        sw.setChecked(marker.isFile());
-        sw.setOnCheckedChangeListener((button, checked) -> {
-            if (checked) {
-                try {
-                    marker.createNewFile();
-                } catch (java.io.IOException e) {
-                    Toast.makeText(this,
-                        getString(R.string.setup_toast_options_save_failed, e.getMessage()),
-                        Toast.LENGTH_LONG).show();
-                    button.setChecked(false);
-                    return;
-                }
-                // GeneralsX @feature Android port 15/09/2026 Cross-play is not just a
-                // checksum claim: the Windows client simulates at 60 Hz, and a 30 Hz
-                // client cannot stay in lockstep with it whatever it reports. So turning
-                // this on switches the engine too - and says so, because it costs twice
-                // the logic work per second and a slow device will feel it.
-                if (SetupActivity.getSimHz(this) != SetupActivity.SIM_HZ_CROSSPLAY) {
-                    SetupActivity.setSimHz(this, SetupActivity.SIM_HZ_CROSSPLAY);
-                    refreshCrossPlayHzChip();
-                    new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                        .setTitle(R.string.online_crossplay_hz_title)
-                        .setMessage(R.string.online_crossplay_hz_message)
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show();
-                }
-            } else {
-                marker.delete();
-            }
-        });
-
-        // The tick rate is the other half of cross-play, so show where it stands here
-        // rather than making someone go and look in the graphics settings.
         crossPlayHzChip = UiKit.chip(card, R.drawable.ic_gzh_chip, "",
             R.color.gzh_on_surface, R.color.gzh_surface_container_high);
         refreshCrossPlayHzChip();
+
+        UiKit.supporting(card, getString(R.string.dfg_crossplay_help));
     }
 
     private void refreshCrossPlayHzChip() {
         if (crossPlayHzChip == null) {
             return;
         }
-        boolean crossPlayRate = SetupActivity.getSimHz(this) == SetupActivity.SIM_HZ_CROSSPLAY;
-        crossPlayHzChip.setText(getString(crossPlayRate
-            ? R.string.online_crossplay_hz_60
-            : R.string.online_crossplay_hz_30));
+        boolean is60Hz = SetupActivity.getSimHz(this) == SetupActivity.SIM_HZ_CROSSPLAY;
+        crossPlayHzChip.setText(getString(is60Hz
+            ? R.string.dfg_crossplay_hz_60_warn
+            : R.string.dfg_crossplay_hz_30_ok));
     }
 
     private File crossPlayMarkerFile() {
