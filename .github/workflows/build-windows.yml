@@ -107,7 +107,7 @@ jobs:
             -DSAGE_USE_GLM=ON `
             -DSAGE_UPDATE_CHECK=OFF `
             -DRTS_BUILD_OPTION_SAGE_PATCH=OFF `
-            "-DCMAKE_CXX_FLAGS=/DWIN32_LEAN_AND_MEAN /DNOMINMAX" `
+            "-DCMAKE_CXX_FLAGS=/DWIN32_LEAN_AND_MEAN /DNOMINMAX /wd4189" `
             "-DCMAKE_C_FLAGS=/DWIN32_LEAN_AND_MEAN /DNOMINMAX" 2>&1 | Tee-Object -FilePath logs/configure_windows.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

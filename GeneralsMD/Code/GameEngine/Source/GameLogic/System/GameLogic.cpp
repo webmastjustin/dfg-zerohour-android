@@ -1220,7 +1220,11 @@ void GameLogic::setGameMode( GameMode mode )
 // ------------------------------------------------------------------------------------------------
 // GeneralsX @performance Android port 25/10/2026 See GXTrace::setNetCheckOwned: the Replay check's
 // trace follows the replay it was turned on for, and is off for every other game of the process.
+#if defined(_MSC_VER)
+static void (*gxNetTraceSuspend)(int) = nullptr;
+#else
 extern "C" __attribute__((weak)) void gxNetTraceSuspend(int suspended);
+#endif
 
 void GameLogic::startNewGame( Bool loadingSaveGame )
 {

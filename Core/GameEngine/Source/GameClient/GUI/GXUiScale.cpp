@@ -134,7 +134,11 @@ namespace
 	{
 		const char *b = baseName( layoutFile );
 		for( size_t i = 0; i < sizeof( kRules ) / sizeof( kRules[ 0 ] ); ++i )
+#if defined(_MSC_VER)
+			if( _stricmp( b, kRules[ i ].file ) == 0 )
+#else
 			if( strcasecmp( b, kRules[ i ].file ) == 0 )
+#endif
 				return &kRules[ i ];
 		return nullptr;
 	}

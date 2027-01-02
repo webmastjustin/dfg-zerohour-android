@@ -35,13 +35,13 @@
 #endif
 #include <stdlib.h>
 #ifdef _WIN32
-// GeneralsX @bugfix Android port 16/09/2026 winsock.h needs FARPROC/LPOVERLAPPED/
-// LPINT etc. from <windows.h>, which this file never included itself -- same
-// missing-include pattern as Download.cpp's <mmsystem.h> right above.
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
 #include <windows.h>
 #include <process.h>
 #include <io.h>
-#include "winsock.h"
 // GeneralsX @bugfix Android port 16/09/2026 socklen_t (used a few lines below
 // for getsockname) postdates winsock.h; ws2tcpip.h is where MinGW puts it.
 #include <ws2tcpip.h>

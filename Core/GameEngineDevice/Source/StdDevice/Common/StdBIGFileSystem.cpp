@@ -716,7 +716,11 @@ Bool StdBIGFileSystem::loadBigFilesFromDirectory(AsciiString dir, AsciiString fi
 			for (const char *c = path; *c; ++c)
 				if (*c == '/' || *c == '\\')
 					++depth;
+#if defined(_MSC_VER)
+			if (depth > 1 || (_strnicmp(path, "mods", 4) == 0 && (path[4] == '/' || path[4] == '\\'))) {
+#else
 			if (depth > 1 || (strncasecmp(path, "mods", 4) == 0 && (path[4] == '/' || path[4] == '\\'))) {
+#endif
 				it++;
 				continue;
 			}

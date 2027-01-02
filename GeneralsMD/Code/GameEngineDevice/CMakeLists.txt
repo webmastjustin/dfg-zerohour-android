@@ -257,6 +257,10 @@ target_include_directories(z_gameenginedevice PUBLIC
 
 target_precompile_headers(z_gameenginedevice PRIVATE
     [["Utility/CppMacros.h"]] # Must be first, to be removed when abandoning VC6
+    $<$<BOOL:${MSVC}>:<winsock2.h>>
+    $<$<BOOL:${MSVC}>:<ws2tcpip.h>>
+    $<$<BOOL:${MSVC}>:<windows.h>>
+    $<$<BOOL:${MSVC}>:<mmsystem.h>>
     [["Common/STLTypedefs.h"]]
     [["Common/SubsystemInterface.h"]]
     [["INI.h"]]

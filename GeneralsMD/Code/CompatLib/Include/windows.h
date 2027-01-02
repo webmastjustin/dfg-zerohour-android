@@ -21,7 +21,13 @@
 // MinGW's real system header, from inside a same-named project header
 // without an include cycle.
 #if defined(_MSC_VER)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <../um/windows.h>
+#include <../um/mmsystem.h>
 #elif defined(_WIN32)
 #include_next <windows.h>
 #else
