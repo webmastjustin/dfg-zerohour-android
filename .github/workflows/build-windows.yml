@@ -106,7 +106,9 @@ jobs:
             -DSAGE_USE_DX8=ON `
             -DSAGE_USE_GLM=ON `
             -DSAGE_UPDATE_CHECK=OFF `
-            -DRTS_BUILD_OPTION_SAGE_PATCH=OFF 2>&1 | Tee-Object -FilePath logs/configure_windows.log
+            -DRTS_BUILD_OPTION_SAGE_PATCH=OFF `
+            "-DCMAKE_CXX_FLAGS=/DWIN32_LEAN_AND_MEAN /DNOMINMAX" `
+            "-DCMAKE_C_FLAGS=/DWIN32_LEAN_AND_MEAN /DNOMINMAX" 2>&1 | Tee-Object -FilePath logs/configure_windows.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build GeneralsMD (z_generals)

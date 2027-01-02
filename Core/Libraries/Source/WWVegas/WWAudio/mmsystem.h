@@ -17,7 +17,9 @@
 // it (matching the same self-shadowing bug already fixed for windows.h in
 // CompatLib and mmsys.h's own real target). #include_next reaches MinGW's
 // real system mmsystem.h instead.
-#ifdef _WIN32
+#if defined(_MSC_VER)
+#include <../um/mmsystem.h>
+#elif defined(_WIN32)
 #include_next <mmsystem.h>
 #elif defined(SAGE_USE_OPENAL)
     #ifndef _MMSYSTEM_H_

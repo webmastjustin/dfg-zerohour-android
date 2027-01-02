@@ -20,7 +20,9 @@
 // way to say "the next windows.h after this one in the search path", i.e.
 // MinGW's real system header, from inside a same-named project header
 // without an include cycle.
-#ifdef _WIN32
+#if defined(_MSC_VER)
+#include <../um/windows.h>
+#elif defined(_WIN32)
 #include_next <windows.h>
 #else
 // Linux: Our compatibility layer only (NO DXVK headers here!)
