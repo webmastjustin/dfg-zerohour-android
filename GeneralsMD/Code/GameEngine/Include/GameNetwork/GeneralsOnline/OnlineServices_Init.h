@@ -53,9 +53,7 @@ struct CachedMatchUpload
 // (lld) this became a hard link error: "unable to find library from
 // dependent library specifier: libcurl/libcurl.lib" for every object file
 // that (transitively) includes this header.
-#if defined(_WIN32)
-#pragma comment(lib, "libcurl/libcurl.lib")
-#endif
+// CURL::libcurl is linked via CMake on all platforms (including Windows vcpkg).
 
 
 #include <curl/curl.h>
