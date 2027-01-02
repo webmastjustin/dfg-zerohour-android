@@ -73,6 +73,7 @@ enum { ARMY_SCREEN, ARMY_MAP, ARMY_PLANES, ARMY_HELICOPTERS, ARMY_GROUND, ARMY_H
 static NameKeyType s_parentID = NAMEKEY_INVALID;
 static NameKeyType s_buttonHandleID = NAMEKEY_INVALID;
 static NameKeyType s_buttonArmyToggleID = NAMEKEY_INVALID;
+static NameKeyType s_buttonPauseID = NAMEKEY_INVALID;
 static NameKeyType s_groupRowID = NAMEKEY_INVALID;
 static NameKeyType s_buttonGroupID[10];
 static NameKeyType s_armyButtonID[ARMY_BUTTON_COUNT];
@@ -80,12 +81,55 @@ static NameKeyType s_armyButtonID[ARMY_BUTTON_COUNT];
 static Bool s_drawerOpen = FALSE;
 static Bool s_armyShown = FALSE;
 static Bool s_labelsSet = FALSE;
+static Bool s_lastPausedVisual = FALSE;
 
 static const UnsignedInt GROUP_HOLD_MS = 600;
 static UnsignedInt s_pressStartMs[10] = { 0 };
 
 static const UnsignedInt ARMY_GROUND_REPEAT_MS = 2000;
 static UnsignedInt s_armyGroundPressMs = 0;
+
+static const UnsignedInt PAUSE_DEBOUNCE_MS = 500;
+static UnsignedInt s_lastPauseTapMs = 0;
+
+//-------------------------------------------------------------------------------------------------
+static Bool isAnyGamePaused()
+{
+	return TheGameLogic && (TheGameLogic->isGamePaused() || TheGameLogic->isMultiplayerPaused());
+}
+
+static Bool canTogglePause()
+{
+	return TheMessageStream && TheGameLogic && TheGameLogic->isInInteractiveGame()
+		&& TheGameLogic->getFrame() > 0 && !TheGameLogic->isInReplayGame()
+		&& !(TheShell && TheShell->isShellActive())
+		&& ThePlayerList && ThePlayerList->getLocalPlayer()
+		&& ThePlayerList->getLocalPlayer()->isPlayerActive();
+}
+
+static void handlePauseToggle()
+{
+	if (!canTogglePause()) {
+		return;
+	}
+	const UnsignedInt now = timeGetTime();
+	if (s_lastPauseTapMs != 0 && now - s_lastPauseTapMs < PAUSE_DEBOUNCE_MS) {
+		return;
+	}
+	s_lastPauseTapMs = now;
+
+	if (TheGameLogic->isInMultiplayerGame()) {
+		// Broadcast synchronized lockstep pause/resume to all peers on the exact same frame.
+		TheMessageStream->appendMessage(GameMessage::MSG_DFG_MP_TOGGLE_PAUSE);
+	} else {
+		// Local pause in skirmish/campaign; keep music playing and UI input active so Play works.
+		const Bool nextPaused = !TheGameLogic->isGamePaused();
+		TheGameLogic->setGamePaused(nextPaused, FALSE, FALSE);
+		if (TheInGameUI) {
+			TheInGameUI->message(UnicodeString(nextPaused ? L"Game Paused" : L"Game Resumed"));
+		}
+	}
+}
 
 //-------------------------------------------------------------------------------------------------
 // Army selection, through the retail mass-selection path (selectAllUnitsByTypeAcross*), which
@@ -95,7 +139,8 @@ static Bool canSelectArmy()
 {
 	return TheMessageStream && TheInGameUI && TheInGameUI->getInputEnabled()
 		&& TheGameLogic && TheGameLogic->isInInteractiveGame() && TheGameLogic->getFrame() > 0
-		&& !TheGameLogic->isGamePaused() && !(TheShell && TheShell->isShellActive())
+		&& !TheGameLogic->isGamePaused() && !TheGameLogic->isMultiplayerPaused()
+		&& !(TheShell && TheShell->isShellActive())
 		&& ThePlayerList && ThePlayerList->getLocalPlayer()
 		&& ThePlayerList->getLocalPlayer()->isPlayerActive();
 }
@@ -207,6 +252,7 @@ static void cacheWidgetIDs()
 	s_parentID = TheNameKeyGenerator->nameToKey("GroupPanel.wnd:GroupPanelParent");
 	s_buttonHandleID = TheNameKeyGenerator->nameToKey("GroupPanel.wnd:ButtonHandle");
 	s_buttonArmyToggleID = TheNameKeyGenerator->nameToKey("GroupPanel.wnd:ButtonArmyToggle");
+	s_buttonPauseID = TheNameKeyGenerator->nameToKey("GroupPanel.wnd:ButtonPause");
 	s_groupRowID = TheNameKeyGenerator->nameToKey("GroupPanel.wnd:GroupRow");
 	static const char *const kArmyNames[ARMY_BUTTON_COUNT] = {
 		"GroupPanel.wnd:ArmyScreen", "GroupPanel.wnd:ArmyMap", "GroupPanel.wnd:ArmyPlanes",
@@ -524,6 +570,7 @@ static void applyButtonFaces()
 	}
 	applyButtonFace(panelWindow(s_buttonHandleID));
 	applyButtonFace(panelWindow(s_buttonArmyToggleID));
+	applyButtonFace(panelWindow(s_buttonPauseID));
 	for (Int i = 0; i < 10; ++i) {
 		applyButtonFace(panelWindow(s_buttonGroupID[i]));
 	}
@@ -751,6 +798,7 @@ void GroupPanelFollowControlBar(Int barScreenX, Int barScreenY, Bool visible)
 	GameWindow *parent = panelWindow(s_parentID);
 	GameWindow *handle = panelWindow(s_buttonHandleID);
 	GameWindow *toggle = panelWindow(s_buttonArmyToggleID);
+	GameWindow *pauseBtn = panelWindow(s_buttonPauseID);
 	GameWindow *row = panelWindow(s_groupRowID);
 	if (!parent || !handle || !toggle || !row) {
 		return;
@@ -760,6 +808,7 @@ void GroupPanelFollowControlBar(Int barScreenX, Int barScreenY, Bool visible)
 	const Int height = TheDisplay->getHeight();
 	const ColumnGeometry g = columnGeometry(barScreenY);
 	const Bool besideBar = columnLeftEdge() > 0.0f;
+	const Bool paused = isAnyGamePaused();
 	Int px, py;
 	parent->winGetScreenPosition(&px, &py);
 
@@ -774,6 +823,14 @@ void GroupPanelFollowControlBar(Int barScreenX, Int barScreenY, Bool visible)
 			}
 		}
 		placeButton(handle, g.x0, barScreenY - g.rowHeight - g.gap, px, py, g.cellWidth, g.rowHeight);
+		// When the game is paused while the drawer is closed (e.g. a peer paused in MP),
+		// surface the glowing Play button beside "+" so resuming is always 1 tap away.
+		if (pauseBtn) {
+			pauseBtn->winHide(!paused);
+			if (paused) {
+				placeButton(pauseBtn, g.x0 + g.cellWidth + g.gap, barScreenY - g.rowHeight - g.gap, px, py, g.cellWidth, g.rowHeight);
+			}
+		}
 		fitParentToVisibleContent();
 		return;
 	}
@@ -790,10 +847,20 @@ void GroupPanelFollowControlBar(Int barScreenX, Int barScreenY, Bool visible)
 	s_backdropValid = TRUE;
 	parent->winClearStatus(WIN_STATUS_NO_INPUT);
 
-	// First row: close, and the army switch.
-	placeButton(handle, g.x0, top, px, py, g.cellWidth, g.rowHeight);
-	toggle->winHide(FALSE);
-	placeButton(toggle, g.x0 + g.cellWidth + g.gap, top, px, py, g.cellWidth, g.rowHeight);
+	// First row: close ("-"), pause/play, and army switch (">"/"<").
+	if (pauseBtn) {
+		const Int topBtnW = (g.columnWidth - 2 * g.gap) / 3;
+		const Int midBtnW = g.columnWidth - 2 * topBtnW - 2 * g.gap;
+		placeButton(handle, g.x0, top, px, py, topBtnW, g.rowHeight);
+		pauseBtn->winHide(FALSE);
+		placeButton(pauseBtn, g.x0 + topBtnW + g.gap, top, px, py, midBtnW, g.rowHeight);
+		toggle->winHide(FALSE);
+		placeButton(toggle, g.x0 + g.columnWidth - topBtnW, top, px, py, topBtnW, g.rowHeight);
+	} else {
+		placeButton(handle, g.x0, top, px, py, g.cellWidth, g.rowHeight);
+		toggle->winHide(FALSE);
+		placeButton(toggle, g.x0 + g.cellWidth + g.gap, top, px, py, g.cellWidth, g.rowHeight);
+	}
 
 	// The groups, two to a row.
 	const Int groupsTop = top + g.rowHeight + g.gap;
@@ -834,6 +901,8 @@ void GroupPanelInit(WindowLayout *layout, void *userData)
 	s_drawerOpen = FALSE;
 	s_armyShown = GXControlScheme::enabled(GXControlScheme::ARMY_BUTTONS);
 	s_armyGroundPressMs = 0;
+	s_lastPauseTapMs = 0;
+	s_lastPausedVisual = FALSE;
 	s_panelFonts.clear();
 }
 
@@ -852,6 +921,31 @@ void GroupPanelUpdate(WindowLayout *layout, void *userData)
 		if (toggle->winGetText() != mark) {
 			GadgetButtonSetText(toggle, mark);
 		}
+	}
+	if (GameWindow *pauseBtn = panelWindow(s_buttonPauseID)) {
+		const Bool paused = isAnyGamePaused();
+		if (paused != s_lastPausedVisual) {
+			s_lastPausedVisual = paused;
+			if (s_lastBarTop > 0) {
+				GroupPanelFollowControlBar(0, s_lastBarTop, TRUE);
+			}
+		}
+		const UnicodeString label(paused ? L"Play" : L"Pause");
+		if (pauseBtn->winGetText() != label) {
+			GadgetButtonSetText(pauseBtn, label);
+			Int pw = 0, ph = 0;
+			pauseBtn->winGetSize(&pw, &ph);
+			if (pw > 0 && ph > 0) {
+				fitButtonFont(pauseBtn, pw, ph);
+			}
+		}
+		const Color textColor = paused
+			? GameMakeColor(255, 215, 70, 255)
+			: GameMakeColor(235, 220, 190, 255);
+		if (pauseBtn->winGetEnabledTextColor() != textColor) {
+			pauseBtn->winSetEnabledTextColors(textColor, GameMakeColor(0, 0, 0, 255));
+		}
+		pauseBtn->winEnable(canTogglePause());
 	}
 
 	const Bool enabled = canSelectArmy();
@@ -923,6 +1017,10 @@ WindowMsgHandledType GroupPanelSystem(GameWindow *window, UnsignedInt msg,
 			}
 			if (controlID == (Int)s_buttonArmyToggleID) {
 				setArmyShown(!s_armyShown);
+				return MSG_HANDLED;
+			}
+			if (controlID == (Int)s_buttonPauseID) {
+				handlePauseToggle();
 				return MSG_HANDLED;
 			}
 			const Int army = findArmyButtonIndex(controlID);

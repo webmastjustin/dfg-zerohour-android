@@ -589,6 +589,9 @@ public:
 		// message moves. The logic ignores it in any game with more than one human (GameLogicDispatch).
 		MSG_GX_SINGLE_PLAYER_CHEAT = 1990,
 
+		// DFG Zero Hour: synchronized lockstep multiplayer pause/resume toggle.
+		MSG_DFG_MP_TOGGLE_PAUSE = 1991,
+
 //*********************************************************************************************************
 		MSG_END_NETWORK_MESSAGES = 1999,						///< MARKER TO DELINEATE MESSAGES THAT GO OVER THE NETWORK
 //*********************************************************************************************************

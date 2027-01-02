@@ -139,6 +139,7 @@ public:
 	Bool isInGameLogicUpdate() const { return m_isInUpdate; }
 	Bool hasUpdated() const { return m_hasUpdated; } ///< Returns true if the logic frame has advanced in the current client/render update
 	UnsignedInt getFrame();										///< Returns the current simulation frame number
+	UnsignedInt getNetworkFrame() const { return m_netFrame; }	///< Returns lockstep network tick (keeps advancing during MP pause)
 	UnsignedInt getCRC( Int mode = CRC_CACHED, AsciiString deepCRCFileName = AsciiString::TheEmptyString );		///< Returns the CRC
 
 	// GeneralsX @bugfix Android port 23/09/2026 The GeneralsOnline logic-CRC revision tag.
@@ -248,6 +249,8 @@ public:
 	UnsignedInt getGamePauseFrame() const { return m_pauseFrame; }
 	void setGamePaused( Bool paused, Bool pauseMusic = TRUE, Bool pauseInput = TRUE );
 	Bool isGamePaused();
+	void setMultiplayerPaused( Bool paused );
+	Bool isMultiplayerPaused() const { return m_mpPaused; }
 	Bool getInputEnabledMemory() const { return m_inputEnabledMemory; }
 
 	void processProgress(Int playerId, Int percentage);
@@ -408,6 +411,7 @@ private:
 
 	Real m_width, m_height;																	///< Dimensions of the world
 	UnsignedInt m_frame;																		///< Simulation frame number
+	UnsignedInt m_netFrame;																		///< Lockstep network frame number (advances even during MP pause)
 #if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
 	UnsignedInt m_frameLegacy;
 	UnsignedInt m_frameLegacyLast;
@@ -487,6 +491,7 @@ private:
 
 	UnsignedInt m_pauseFrame;
 	Bool m_gamePaused;
+	Bool m_mpPaused;
 	Bool m_pauseSound;
 	Bool m_pauseMusic;
 	Bool m_pauseInput;

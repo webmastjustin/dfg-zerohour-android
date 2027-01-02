@@ -585,7 +585,7 @@ Bool ConnectionManager::processNetCommand(NetCommandRef *ref) {
 	// executed, then a command for that old frame would be added to the
 	// FrameData for that frame + 256, and would screw up the command count.
 	if (IsCommandSynchronized(cmdType)) {
-		if (ref->getCommand()->getExecutionFrame() < TheGameLogic->getFrame()) {
+		if (ref->getCommand()->getExecutionFrame() < TheGameLogic->getNetworkFrame()) {
 			return TRUE;
 		}
 	}
@@ -982,7 +982,7 @@ void ConnectionManager::processFrameInfo(NetFrameCommandMsg *msg) {
 
 	if (playerID < MAX_SLOTS) {
 		if (m_frameData[playerID] != nullptr) {
-//			DEBUG_LOG(("ConnectionManager::processFrameInfo - player %d, frame %d, command count %d, received on frame %d", playerID, msg->getExecutionFrame(), msg->getCommandCount(), TheGameLogic->getFrame()));
+//			DEBUG_LOG(("ConnectionManager::processFrameInfo - player %d, frame %d, command count %d, received on frame %d", playerID, msg->getExecutionFrame(), msg->getCommandCount(), TheGameLogic->getNetworkFrame()));
 			m_frameData[playerID]->setFrameCommandCount(msg->getExecutionFrame(), msg->getCommandCount());
 		}
 	}
@@ -1099,13 +1099,13 @@ void ConnectionManager::processAck(NetCommandMsg *msg) {
 PlayerLeaveCode ConnectionManager::processPlayerLeave(NetPlayerLeaveCommandMsg *msg) {
 	UnsignedByte playerID = msg->getLeavingPlayerID();
 	if ((playerID != m_localSlot) && (m_connections[playerID] != nullptr)) {
-		DEBUG_LOG(("ConnectionManager::processPlayerLeave() - setQuitting() on player %d on frame %d", playerID, TheGameLogic->getFrame()));
+		DEBUG_LOG(("ConnectionManager::processPlayerLeave() - setQuitting() on player %d on frame %d", playerID, TheGameLogic->getNetworkFrame()));
 		m_connections[playerID]->setQuitting();
 	}
 	DEBUG_ASSERTCRASH(m_frameData[playerID]->getIsQuitting() == FALSE, ("Player %d is already quitting", playerID));
 	if ((playerID != m_localSlot) && (m_frameData[playerID] != nullptr) && (m_frameData[playerID]->getIsQuitting() == FALSE)) {
-		DEBUG_LOG(("ConnectionManager::processPlayerLeave - setQuitFrame on player %d for frame %d", playerID, TheGameLogic->getFrame()+1));
-		m_frameData[playerID]->setQuitFrame(TheGameLogic->getFrame() + FRAMES_TO_KEEP + 1);
+		DEBUG_LOG(("ConnectionManager::processPlayerLeave - setQuitFrame on player %d for frame %d", playerID, TheGameLogic->getNetworkFrame()+1));
+		m_frameData[playerID]->setQuitFrame(TheGameLogic->getNetworkFrame() + FRAMES_TO_KEEP + 1);
 	}
 
 	if (playerID == m_localSlot)
@@ -1308,7 +1308,7 @@ void ConnectionManager::sendRemoteCommand(NetCommandRef *msg) {
 	if (IsCommandSynchronized(msg->getCommand()->getNetCommandType())) {
 //		DEBUG_LOG(("ConnectionManager::sendRemoteCommand - about to call allCommandsReady"));
 		if (allCommandsReady(msg->getCommand()->getExecutionFrame(), TRUE)) {
-			UnsignedInt cushion = msg->getCommand()->getExecutionFrame() - TheGameLogic->getFrame();
+			UnsignedInt cushion = msg->getCommand()->getExecutionFrame() - TheGameLogic->getNetworkFrame();
 			if ((cushion < m_smallestPacketArrivalCushion) || (m_smallestPacketArrivalCushion == -1)) {
 				m_smallestPacketArrivalCushion = cushion;
 			}
@@ -1369,7 +1369,7 @@ void ConnectionManager::update(Bool isInGame) {
 		}
 
 		if ((m_frameData[i] != nullptr) && (m_frameData[i]->getIsQuitting() == TRUE)) {
-			if (m_frameData[i]->getQuitFrame() == TheGameLogic->getFrame()) {
+			if (m_frameData[i]->getQuitFrame() == TheGameLogic->getNetworkFrame()) {
 				DEBUG_LOG(("ConnectionManager::update - deleting frame data for slot %d on quitting frame %d", i, m_frameData[i]->getQuitFrame()));
 				deleteInstance(m_frameData[i]);
 				m_frameData[i] = nullptr;
@@ -1430,7 +1430,7 @@ void ConnectionManager::updateRunAhead(Int oldRunAhead, Int frameRate, Bool didS
 				msg->setID(GenerateNextCommandID());
 			}
 
-			// needs to be set to the greater of getExecutionFrame and TheGameLogic->getFrame() + oldRunAhead
+			// needs to be set to the greater of getExecutionFrame and TheGameLogic->getNetworkFrame() + oldRunAhead
 			// This prevents the case of...
 			// run ahead starts at 30
 			// run ahead changes to 10 at frame 31 (the command was created on frame 1)
@@ -1440,10 +1440,10 @@ void ConnectionManager::updateRunAhead(Int oldRunAhead, Int frameRate, Bool didS
 			// didn't change for the first time till frame 31.  This creates an extra command
 			// for frame 56 that isn't accounted for in the frame command count that is sent
 			// out in the NetFrameCommandMsg.  sheesh.
-			if (nextExecutionFrame > (TheGameLogic->getFrame() + oldRunAhead)) {
+			if (nextExecutionFrame > (TheGameLogic->getNetworkFrame() + oldRunAhead)) {
 				msg->setExecutionFrame(nextExecutionFrame);
 			} else {
-				msg->setExecutionFrame(TheGameLogic->getFrame() + oldRunAhead);
+				msg->setExecutionFrame(TheGameLogic->getNetworkFrame() + oldRunAhead);
 			}
 
 			msg->setRunAhead(newRunAhead);
@@ -1472,10 +1472,10 @@ void ConnectionManager::updateRunAhead(Int oldRunAhead, Int frameRate, Bool didS
 //				msg2->setID(GenerateNextCommandID());
 				msg2->setID(msg->getID());
 			}
-			if (nextExecutionFrame > (TheGameLogic->getFrame() + oldRunAhead)) {
+			if (nextExecutionFrame > (TheGameLogic->getNetworkFrame() + oldRunAhead)) {
 				msg2->setExecutionFrame(nextExecutionFrame);
 			} else {
-				msg2->setExecutionFrame(TheGameLogic->getFrame() + oldRunAhead);
+				msg2->setExecutionFrame(TheGameLogic->getNetworkFrame() + oldRunAhead);
 			}
 
 			// Let the player with the slowest FPS run a little faster than the other computers...
@@ -1769,7 +1769,7 @@ Bool ConnectionManager::allCommandsReady(UnsignedInt frame, Bool justTesting /* 
 	}
 
 	if ((retval == TRUE) && (justTesting == FALSE)) {
-		m_disconnectManager->allCommandsReady(TheGameLogic->getFrame(), this);
+		m_disconnectManager->allCommandsReady(TheGameLogic->getNetworkFrame(), this);
 		retval = m_disconnectManager->allowedToContinue(); // allow the disconnect manager to keep us on this frame
 																											// in case we are waiting for a new packet router or something.
 	}
@@ -1779,7 +1779,7 @@ Bool ConnectionManager::allCommandsReady(UnsignedInt frame, Bool justTesting /* 
 
 void ConnectionManager::handleAllCommandsReady()
 {
-	m_disconnectManager->allCommandsReady(TheGameLogic->getFrame(), this, FALSE);
+	m_disconnectManager->allCommandsReady(TheGameLogic->getNetworkFrame(), this, FALSE);
 }
 
 
@@ -1879,7 +1879,7 @@ void ConnectionManager::doKeepAlive() {
 PlayerLeaveCode ConnectionManager::disconnectPlayer(Int slot) {
 	// Need to do the deletion of the slot's connection and frame data here.
 	PlayerLeaveCode retval = PLAYERLEAVECODE_CLIENT;
-	DEBUG_LOG(("ConnectionManager::disconnectPlayer - disconnecting slot %d on frame %d", slot, TheGameLogic->getFrame()));
+	DEBUG_LOG(("ConnectionManager::disconnectPlayer - disconnecting slot %d on frame %d", slot, TheGameLogic->getNetworkFrame()));
 
 	if ((slot < 0) || (slot >= MAX_SLOTS)) {
 		return PLAYERLEAVECODE_UNKNOWN;
@@ -1891,8 +1891,8 @@ PlayerLeaveCode ConnectionManager::disconnectPlayer(Int slot) {
 		if (gSlot && !gSlot->lastFrameInGame())
 		{
 			DEBUG_LOG(("ConnectionManager::disconnectPlayer(%d) - slot is last in the game on frame %d",
-				slot, TheGameLogic->getFrame()));
-			gSlot->setLastFrameInGame(TheGameLogic->getFrame());
+				slot, TheGameLogic->getNetworkFrame()));
+			gSlot->setLastFrameInGame(TheGameLogic->getNetworkFrame());
 		}
 	}
 
@@ -1955,7 +1955,7 @@ void ConnectionManager::quitGame() {
 	// Need to do the NetDisconnectPlayerCommandMsg creation and sending here.
 	NetDisconnectPlayerCommandMsg *disconnectMsg = newInstance(NetDisconnectPlayerCommandMsg);
 	disconnectMsg->setDisconnectSlot(m_localSlot);
-	disconnectMsg->setDisconnectFrame(TheGameLogic->getFrame());
+	disconnectMsg->setDisconnectFrame(TheGameLogic->getNetworkFrame());
 	disconnectMsg->setPlayerID(m_localSlot);
 	if (DoesCommandRequireACommandID(disconnectMsg->getNetCommandType())) {
 		disconnectMsg->setID(GenerateNextCommandID());
@@ -2557,15 +2557,15 @@ void ConnectionManager::notifyOthersOfNewFrame(UnsignedInt frame) {
 
 void ConnectionManager::sendFrameDataToPlayer(UnsignedInt playerID, UnsignedInt startingFrame) {
 	DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("ConnectionManager::sendFrameDataToPlayer - sending frame data to player %d starting with frame %d", playerID, startingFrame));
-	for (UnsignedInt frame = startingFrame; frame < TheGameLogic->getFrame(); ++frame) {
+	for (UnsignedInt frame = startingFrame; frame < TheGameLogic->getNetworkFrame(); ++frame) {
 		sendSingleFrameToPlayer(playerID, frame);
 	}
 	DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("ConnectionManager::sendFrameDataToPlayer - done sending commands to player %d", playerID));
 }
 
 void ConnectionManager::sendSingleFrameToPlayer(UnsignedInt playerID, UnsignedInt frame) {
-	if ((TheGameLogic->getFrame() - FRAMES_TO_KEEP) > frame) {
-		DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("ConnectionManager::sendSingleFrameToPlayer - player %d requested frame %d when we are on frame %d, this is too far in the past.", playerID, frame, TheGameLogic->getFrame()));
+	if ((TheGameLogic->getNetworkFrame() - FRAMES_TO_KEEP) > frame) {
+		DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("ConnectionManager::sendSingleFrameToPlayer - player %d requested frame %d when we are on frame %d, this is too far in the past.", playerID, frame, TheGameLogic->getNetworkFrame()));
 		return;
 	}
 

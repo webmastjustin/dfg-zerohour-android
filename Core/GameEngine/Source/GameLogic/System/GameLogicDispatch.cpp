@@ -458,13 +458,38 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		return;
 	}
 
+	GameMessage::Type msgType = msg->getType();
+
+	// DFG Zero Hour: while multiplayer-paused, ignore gameplay/unit commands so simulation state
+	// cannot mutate until a player toggles resume via MSG_DFG_MP_TOGGLE_PAUSE.
+	if (isMultiplayerPaused())
+	{
+		switch (msgType)
+		{
+			case GameMessage::MSG_DFG_MP_TOGGLE_PAUSE:
+			case GameMessage::MSG_LOGIC_CRC:
+			case GameMessage::MSG_CLEAR_GAME_DATA:
+			case GameMessage::MSG_SELF_DESTRUCT:
+			case GameMessage::MSG_SET_REPLAY_CAMERA:
+			case GameMessage::MSG_CLEAR_INGAME_POPUP_MESSAGE:
+			case GameMessage::MSG_PLACE_BEACON:
+			case GameMessage::MSG_REMOVE_BEACON:
+			case GameMessage::MSG_SET_BEACON_TEXT:
+				break;
+			default:
+				return;
+		}
+	}
+
 	AIGroupPtr currentlySelectedGroup = nullptr;
 
 	if (isInGame())
 	{
-		if (msg->getType() >= GameMessage::MSG_BEGIN_NETWORK_MESSAGES && msg->getType() <= GameMessage::MSG_END_NETWORK_MESSAGES)
+		if (msgType >= GameMessage::MSG_BEGIN_NETWORK_MESSAGES && msgType <= GameMessage::MSG_END_NETWORK_MESSAGES)
 		{
-			if (msg->getType() != GameMessage::MSG_LOGIC_CRC && msg->getType() != GameMessage::MSG_SET_REPLAY_CAMERA)
+			if (msgType != GameMessage::MSG_LOGIC_CRC
+				&& msgType != GameMessage::MSG_SET_REPLAY_CAMERA
+				&& msgType != GameMessage::MSG_DFG_MP_TOGGLE_PAUSE)
 			{
 				currentlySelectedGroup = TheAI->createGroup(); // can't do this outside a game - it'll cause sync errors galore.
 				CRCGEN_LOG(( "Creating AIGroup %d in GameLogic::logicMessageDispatcher()", currentlySelectedGroup?currentlySelectedGroup->getID():0 ));
@@ -531,7 +556,6 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 #endif
 
 	// process the message
-	GameMessage::Type msgType = msg->getType();
 	switch( msgType )
 	{
 		case GameMessage::MSG_NEW_GAME:
@@ -671,6 +695,23 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 			onDoCheer(msg, currentlySelectedGroup);
 			break;
 		}
+		case GameMessage::MSG_DFG_MP_TOGGLE_PAUSE:
+		{
+			if (!isInGame() || msgPlayer->getPlayerType() != PLAYER_HUMAN)
+				break;
+			const Bool nowPaused = !isMultiplayerPaused();
+			setMultiplayerPaused(nowPaused);
+			if (TheInGameUI)
+			{
+				UnicodeString statusMsg(nowPaused ? L"Game PAUSED by " : L"Game RESUMED by ");
+				statusMsg.concat(msgPlayer->getPlayerDisplayName());
+				TheInGameUI->message(statusMsg);
+			}
+			fprintf(stderr, "[DFG-MP-PAUSE] netFrame=%u logicFrame=%u player=%d paused=%d\n",
+				(unsigned)getNetworkFrame(), (unsigned)getFrame(), msgPlayer->getPlayerIndex(), nowPaused ? 1 : 0);
+			break;
+		}
+
 		// GeneralsX @feature Android port 13/11/2026 The single-player cheat menu (GXSinglePlayerCheat.h).
 		// Applied here, as logic, to the player who sent it, so a replay repeats it; refused in any game
 		// LAN or online game and in a game whose slots hold more than one human.

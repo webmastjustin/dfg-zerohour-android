@@ -137,6 +137,7 @@ public:
 	Bool isInGameLogicUpdate() const { return m_isInUpdate; }
 	Bool hasUpdated() const { return m_hasUpdated; } ///< Returns true if the logic frame has advanced in the current client/render update
 	UnsignedInt getFrame();										///< Returns the current simulation frame number
+	UnsignedInt getNetworkFrame() const { return m_frame; }
 	UnsignedInt getCRC( Int mode = CRC_CACHED, AsciiString deepCRCFileName = AsciiString::TheEmptyString );		///< Returns the CRC
 
 	void setObjectIDCounter( ObjectID nextObjID ) { m_nextObjID = nextObjID; }
@@ -230,6 +231,8 @@ public:
 	UnsignedInt getGamePauseFrame() const { return m_pauseFrame; }
 	void setGamePaused( Bool paused, Bool pauseMusic = TRUE, Bool pauseInput = TRUE );
 	Bool isGamePaused();
+	void setMultiplayerPaused( Bool paused ) { (void)paused; }
+	Bool isMultiplayerPaused() const { return FALSE; }
 	Bool getInputEnabledMemory() const { return m_inputEnabledMemory; }
 
 	void processProgress(Int playerId, Int percentage);

@@ -1424,7 +1424,7 @@ void GameEngine::update()
 			TheGameLogic->UPDATE();
 			if (gxPerfTrace) gxT5 = std::chrono::steady_clock::now();
 
-			if (!TheFramePacer->isTimeFrozen())
+			if (!TheFramePacer->isTimeFrozen() && !TheGameLogic->isMultiplayerPaused())
 			{
 				TheGameClient->step();
 			}

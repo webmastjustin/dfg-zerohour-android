@@ -307,6 +307,7 @@ GameLogic::GameLogic()
 	m_startNewGame = FALSE;
 
 	m_frame = 0;
+	m_netFrame = 0;
 	m_hasUpdated = FALSE;
 #if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
 	m_frameLegacy = 0;
@@ -323,6 +324,7 @@ GameLogic::GameLogic()
 	m_rankLevelLimit = 1000;
 	m_pauseFrame = 0;
 	m_gamePaused = FALSE;
+	m_mpPaused = FALSE;
 	m_pauseSound = FALSE;
 	m_pauseMusic = FALSE;
 	m_pauseInput = FALSE;
@@ -476,6 +478,10 @@ void GameLogic::reset()
 	m_objVector.clear();
 	m_objVector.resize(OBJ_HASH_SIZE, nullptr);
 
+	if (m_mpPaused)
+	{
+		setMultiplayerPaused(FALSE);
+	}
 	m_pauseFrame = 0;
 	m_pauseSound = FALSE;
 	m_pauseMusic = FALSE;
@@ -524,6 +530,7 @@ void GameLogic::reset()
 	m_objectTOC.clear();
 
 	m_frame = 0;
+	m_netFrame = 0;
 	m_hasUpdated = FALSE;
 #if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
 	m_frameLegacy = 0;
@@ -1189,7 +1196,7 @@ void GameLogic::deleteLoadScreen()
 // ------------------------------------------------------------------------------------------------
 void GameLogic::updateDisplayBusyState()
 {
-	const Bool busySystem = isInInteractiveGame() && !isGamePaused();
+	const Bool busySystem = isInInteractiveGame() && !isGamePaused() && !isMultiplayerPaused();
 	const Bool busyDisplay = busySystem && !TheGlobalData->m_headless;
 
 	OSDisplaySetBusyState(busyDisplay, busySystem);
@@ -1250,6 +1257,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 
 	// reset the frame counter
 	m_frame = 0;
+	m_netFrame = 0;
+	m_mpPaused = FALSE;
 	m_hasUpdated = FALSE;
 #if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
 	m_frameLegacy = 0;
@@ -4178,6 +4187,23 @@ void GameLogic::update()
 
 	PROFILER_PLOT("LogicFrame", static_cast<int64_t>(now));
 
+	// DFG Zero Hour: synchronized lockstep multiplayer pause.
+	// Freeze the simulation frame (m_frame) and all gameplay/timer updates while keeping the
+	// lockstep network frame (m_netFrame) and command processing alive so peers never stall or
+	// disconnect, and MSG_DFG_MP_TOGGLE_PAUSE can unpause everyone on the exact same frame.
+	if (m_mpPaused)
+	{
+		processCommandList( TheCommandList );
+		TheCommandList->reset();
+
+		if (!m_startNewGame)
+		{
+			m_netFrame++;
+			m_hasUpdated = TRUE;
+		}
+		return;
+	}
+
 	// update (execute) scripts
 	{
 		TheScriptEngine->UPDATE();
@@ -4459,6 +4485,7 @@ void GameLogic::update()
 	if (!m_startNewGame)
 	{
 		m_frame++;
+		m_netFrame++;
 		m_hasUpdated = TRUE;
 #if defined(GENERALS_ONLINE_HIGH_FPS_SERVER)
 		if (m_frame % 2 == 0)
@@ -5180,6 +5207,19 @@ Bool GameLogic::isGamePaused()
 }
 
 // ------------------------------------------------------------------------------------------------
+/** Toggle synchronized lockstep multiplayer pause */
+// ------------------------------------------------------------------------------------------------
+void GameLogic::setMultiplayerPaused( Bool paused )
+{
+	if (m_mpPaused == paused)
+		return;
+
+	m_mpPaused = paused;
+	pauseGameSound(paused);
+	updateDisplayBusyState();
+}
+
+// ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
 void GameLogic::setGamePausedInFrame( UnsignedInt frame, Bool disableLogicTimeScale )
 {
@@ -5779,6 +5819,7 @@ void GameLogic::xfer( Xfer *xfer )
 
 	// logic frame number
 	xfer->xferUnsignedInt( &m_frame );
+	m_netFrame = m_frame;
 
 	//
 	// note that we do not do the id counter here, we did it in the game state block because
