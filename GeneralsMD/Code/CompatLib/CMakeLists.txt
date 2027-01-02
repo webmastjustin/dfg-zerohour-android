@@ -49,8 +49,12 @@ endif()
 
 # d3dx8 needs bittype.h from WWLib for Win32 types (DWORD, BYTE, UINT, etc.)
 # Add only WWLib directory (not full core_wwcommon to avoid d3d8.h conflicts from WWAudio)
-target_include_directories(d3dx8 PUBLIC 
-    ${CMAKE_CURRENT_SOURCE_DIR}/Include
+if(NOT MSVC)
+    target_include_directories(d3dx8 PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/Include
+    )
+endif()
+target_include_directories(d3dx8 PUBLIC
     ${CMAKE_SOURCE_DIR}/Core/Libraries/Source/WWVegas/WWLib
 )
 
