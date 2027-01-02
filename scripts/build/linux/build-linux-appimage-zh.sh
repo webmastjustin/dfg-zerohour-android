@@ -58,18 +58,26 @@ copy_ldd_deps() {
         local base
         base="$(basename "${dep}")"
         case "${base}" in
-            # Exclude glibc, libstdc++, X11/XCB, Wayland, DRM, Mesa, Vulkan, and host audio/system
-            # libraries (standard AppImage excludelist) so the host's GPU Vulkan driver (Intel/AMD/NVIDIA)
-            # always loads matching host libxcb-dri3 / libdrm / libvulkan libraries.
+            # Exclude glibc, libstdc++, util-linux/systemd/selinux, X11/XCB, Wayland, DRM, Mesa,
+            # Vulkan, GLib/GTK, and host audio/system libraries (standard AppImage excludelist) so
+            # host GPU drivers (Intel/AMD/NVIDIA) and host libgio/libgtk always load matching host libs.
             linux-vdso.so* | ld-linux*.so* | \
-            libc.so.* | libm.so.* | libmvec.so.* | libpthread.so.* | librt.so.* | libdl.so.* | libresolv.so.* | libnss_*.so* | \
-            libstdc++.so.* | libgcc_s.so.* | \
-            libxcb*.so* | libX11*.so* | libXext*.so* | libXau*.so* | libXdmcp*.so* | libXfixes*.so* | libXrender*.so* | libXrandr*.so* | libXcursor*.so* | libXi*.so* | libXss*.so* | libXtst*.so* | libXxf86vm*.so* | \
+            libc.so.* | libm.so.* | libmvec.so.* | libpthread.so.* | librt.so.* | libdl.so.* | libresolv.so.* | libnss_*.so* | libnsl.so.* | \
+            libcrypt.so.* | libutil.so.* | libanl.so.* | libstdc++.so.* | libgcc_s.so.* | libgomp.so.* | \
+            libmount.so.* | libblkid.so.* | libuuid.so.* | libsmartcols.so.* | \
+            libselinux.so.* | libsepol.so.* | libsystemd.so.* | libcap.so.* | \
+            libgcrypt.so.* | libgpg-error.so.* | liblz4.so.* | liblzma.so.* | libzstd.so.* | libbz2.so.* | libbrotli*.so* | libbsd.so.* | libmd.so.* | \
+            libxml2.so.* | libelf.so.* | libsqlite3.so.* | libpng16.so.* | \
+            libkeyutils.so.* | libcom_err.so.* | libkrb5*.so* | libk5crypto.so.* | libgssapi*.so* | \
+            libp11-kit.so.* | libtasn1.so.* | libgmp.so.* | libnettle.so.* | libhogweed.so.* | libidn2.so.* | libunistring.so.* | \
+            libxcb*.so* | libX11*.so* | libXext*.so* | libXau*.so* | libXdmcp*.so* | libXfixes*.so* | libXrender*.so* | libXrandr*.so* | libXcursor*.so* | libXi*.so* | libXss*.so* | libXtst*.so* | libXxf86vm*.so* | libXdamage*.so* | libXcomposite*.so* | libXinerama*.so* | libSM.so.* | libICE.so.* | libxkbcommon*.so* | \
             libdrm*.so* | libvulkan*.so* | libGL*.so* | libEGL*.so* | libGLES*.so* | libgbm*.so* | libglapi*.so* | \
             libwayland*.so* | libexpat*.so* | libz.so.* | libdbus-1*.so* | libudev*.so* | \
             libasound*.so* | libpulse*.so* | libpipewire*.so* | libjack*.so* | \
             libva*.so* | libvdpau*.so* | libOpenCL*.so* | \
-            libfontconfig*.so* | libfreetype*.so* | libglib-2.0*.so* | libgobject-2.0*.so* | libgio-2.0*.so* | libgmodule-2.0*.so* | libgthread-2.0*.so* | libffi*.so* | libpcre*.so*)
+            libfontconfig*.so* | libfreetype*.so* | libharfbuzz*.so* | libfribidi*.so* | libthai*.so* | libdatrie*.so* | libgraphite2*.so* | \
+            libcairo*.so* | libpango*.so* | libpixman*.so* | libgdk*.so* | libgtk*.so* | libatk*.so* | \
+            libglib-2.0*.so* | libgobject-2.0*.so* | libgio-2.0*.so* | libgmodule-2.0*.so* | libgthread-2.0*.so* | libffi*.so* | libpcre*.so*)
                 continue
                 ;;
         esac
@@ -234,7 +242,6 @@ cat > "${APPDIR}/AppRun" << 'EOF'
 set -euo pipefail
 
 APPDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export LD_LIBRARY_PATH="${APPDIR}/usr/lib:${LD_LIBRARY_PATH:-}"
 export DXVK_WSI_DRIVER="SDL3"
 export DXVK_LOG_LEVEL="${DXVK_LOG_LEVEL:-info}"
 export DXVK_HUD="${DXVK_HUD:-0}"
@@ -375,6 +382,9 @@ if [[ -z "${ALSOFT_DRIVERS:-}" ]]; then
     export ALSOFT_DRIVERS="pulse,alsa,oss,jack,null,wave"
 fi
 
+# Export bundled library path only for the game binary so host helper tools (zenity/kdialog/curl)
+# never load bundled shared libraries.
+export LD_LIBRARY_PATH="${APPDIR}/usr/lib:${LD_LIBRARY_PATH:-}"
 exec "${APPDIR}/usr/bin/GeneralsXZH" "${FILTERED_ARGS[@]}"
 EOF
 chmod +x "${APPDIR}/AppRun"
