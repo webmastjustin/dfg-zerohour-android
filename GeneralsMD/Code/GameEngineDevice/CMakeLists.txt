@@ -255,18 +255,25 @@ target_include_directories(z_gameenginedevice PUBLIC
     Include
 )
 
-target_precompile_headers(z_gameenginedevice PRIVATE
+set(_z_gameenginedevice_pch
     [["Utility/CppMacros.h"]] # Must be first, to be removed when abandoning VC6
-    $<$<BOOL:${MSVC}>:<winsock2.h>>
-    $<$<BOOL:${MSVC}>:<ws2tcpip.h>>
-    $<$<BOOL:${MSVC}>:<windows.h>>
-    $<$<BOOL:${MSVC}>:<mmsystem.h>>
+)
+if(MSVC)
+    list(APPEND _z_gameenginedevice_pch
+        "<winsock2.h>"
+        "<ws2tcpip.h>"
+        "<windows.h>"
+        "<mmsystem.h>"
+    )
+endif()
+list(APPEND _z_gameenginedevice_pch
     [["Common/STLTypedefs.h"]]
     [["Common/SubsystemInterface.h"]]
     [["INI.h"]]
     [["WWCommon.h"]]
     [["PchCompat.h"]] # TheSuperHackers @build 08/02/2026 Platform-safe windows.h wrapper
 )
+target_precompile_headers(z_gameenginedevice PRIVATE ${_z_gameenginedevice_pch})
 
 target_link_libraries(z_gameenginedevice PRIVATE
     corei_gameenginedevice_private
