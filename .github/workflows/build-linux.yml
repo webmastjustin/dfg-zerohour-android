@@ -50,6 +50,9 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       image: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 120
     env:
       DEBIAN_FRONTEND: noninteractive

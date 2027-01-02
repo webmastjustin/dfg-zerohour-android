@@ -214,43 +214,41 @@ do_login() {
     mac_addr="$(grep -m1 '^mac_addr=' "${DEVICE_ID_FILE}" | cut -d= -f2-)"
     vol_serial="$(grep -m1 '^vol_serial=' "${DEVICE_ID_FILE}" | cut -d= -f2-)"
 
-    local result_msg
-    if ! result_msg="$(python3 - "${server_url}" "${nickname}" "${passcode}" "${machine_guid}" "${mac_addr}" "${vol_serial}" "${SESSION_FILE}" << 'PYEOF'
-import sys, json, urllib.request, urllib.error, os
+    local payload http_body http_code result_msg
+    payload="$(python3 -c 'import json,sys; print(json.dumps({"nickname":sys.argv[1],"passcode":sys.argv[2],"machine_guid":sys.argv[3],"mac_addr":sys.argv[4],"vol_serial":sys.argv[5]}))' \
+        "${nickname}" "${passcode}" "${machine_guid}" "${mac_addr}" "${vol_serial}")"
 
-server_url, nickname, passcode, machine_guid, mac_addr, vol_serial, session_file = sys.argv[1:8]
-endpoint = server_url.rstrip("/") + "/env/prod/contract/1/DirectLogin"
-payload = json.dumps({
-    "nickname": nickname,
-    "passcode": passcode,
-    "machine_guid": machine_guid,
-    "mac_addr": mac_addr,
-    "vol_serial": vol_serial,
-}).encode("utf-8")
+    local resp_file
+    resp_file="$(mktemp)"
+    http_code="$(curl -sS --connect-timeout 15 --max-time 20 -o "${resp_file}" -w '%{http_code}' \
+        -X POST \
+        -H 'Content-Type: application/json' \
+        -H 'User-Agent: DFGZeroHour-Desktop/1.0' \
+        --data "${payload}" \
+        "${server_url}/env/prod/contract/1/DirectLogin" 2>"${resp_file}.err" || echo "000")"
 
-req = urllib.request.Request(
-    endpoint,
-    data=payload,
-    headers={"Content-Type": "application/json", "User-Agent": "DFGZeroHour-Desktop/1.0"},
-    method="POST",
-)
+    if [[ "${http_code}" == "000" ]]; then
+        result_msg="Connection failed: $(cat "${resp_file}.err" 2>/dev/null || echo 'network error')"
+        rm -f "${resp_file}" "${resp_file}.err"
+        ui_error "DFG Online Sign-In Failed" "${result_msg}"
+        return 1
+    fi
+
+    if ! result_msg="$(python3 - "${server_url}" "${nickname}" "${machine_guid}" "${mac_addr}" "${vol_serial}" "${SESSION_FILE}" "${resp_file}" "${http_code}" << 'PYEOF'
+import sys, json, os
+
+server_url, nickname, machine_guid, mac_addr, vol_serial, session_file, resp_file, http_code = sys.argv[1:9]
+with open(resp_file, "r", encoding="utf-8", errors="replace") as f:
+    raw = f.read()
+
 try:
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-except urllib.error.HTTPError as e:
-    body = e.read().decode("utf-8", errors="replace")
-    try:
-        err = json.loads(body).get("error") or body
-    except Exception:
-        err = body or str(e)
-    print(f"HTTP {e.code}: {err}")
+    data = json.loads(raw)
+except Exception:
+    print(f"HTTP {http_code}: {raw.strip() or 'Invalid server response'}")
     sys.exit(2)
-except Exception as e:
-    print(f"Connection failed: {e}")
-    sys.exit(3)
 
-if data.get("result") != 1 or not data.get("session_token") or not data.get("ws_uri"):
-    print(data.get("error") or "Server rejected login.")
+if http_code != "200" or data.get("result") != 1 or not data.get("session_token") or not data.get("ws_uri"):
+    print(data.get("error") or f"HTTP {http_code}: Server rejected login.")
     sys.exit(4)
 
 lines = [
@@ -272,9 +270,11 @@ os.replace(tmp, session_file)
 print(f"Signed in as {data.get('display_name', nickname)} on {server_url}")
 PYEOF
     )"; then
+        rm -f "${resp_file}" "${resp_file}.err"
         ui_error "DFG Online Sign-In Failed" "${result_msg}"
         return 1
     fi
+    rm -f "${resp_file}" "${resp_file}.err"
 
     rm -f "${SKIP_MARKER}"
     ui_info "DFG Zero Hour Online" "${result_msg}\n\nOpen Multiplayer -> Online inside the game to join lobbies."
