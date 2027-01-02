@@ -1201,7 +1201,7 @@ set(GAMEENGINE_SRC
 # whatever if(ANDROID) already meant, and a preset for another platform (a Windows
 # diagnostic build, say) can turn it on for real once GNS is wired there too.
 if(NOT DEFINED GENERALS_ONLINE_ENABLE_P2P_TRANSPORT)
-    if(ANDROID OR UNIX)
+    if(ANDROID OR UNIX OR WIN32)
         set(GENERALS_ONLINE_ENABLE_P2P_TRANSPORT ON)
     else()
         set(GENERALS_ONLINE_ENABLE_P2P_TRANSPORT OFF)

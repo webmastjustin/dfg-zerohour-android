@@ -20,12 +20,11 @@
       },
       {
         "name": "curl",
-        "platform": "!windows",
         "features": ["ssl", "websockets"]
       },
       {
         "name": "gamenetworkingsockets",
-        "platform": "android | linux | osx"
+        "platform": "android | linux | osx | windows"
       },
       {
         "name": "ffmpeg",
