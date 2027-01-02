@@ -22,6 +22,15 @@
 /*_$                      Include Files                                  */
 /*************************************************************************/
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#endif
+
 // GeneralsX @build fbraz 11/02/2026
 // Must include class declaration BEFORE implementation
 #include "WWDownload/ftp.h"
@@ -35,11 +44,6 @@
 #endif
 #include <stdlib.h>
 #ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <winsock2.h>
-#include <windows.h>
 #include <process.h>
 #include <io.h>
 // GeneralsX @bugfix Android port 16/09/2026 socklen_t (used a few lines below

@@ -1517,8 +1517,8 @@ int PlayerConnection::ComputeConnectionScore()
 		// 400ms -> composite 75, 800ms -> composite 50 when other metrics are perfect.
 		int effectiveLatency = (std::max)(latency - 10, 0);
 		float latFactor = std::clamp(1.0f - static_cast<float>(effectiveLatency) / 1590.0f, 0.0f, 1.0f);
-		float latencyScore = (std::max)(std::powf(latFactor, 4.545f), k_subScoreFloor);
-		weightedLogSum += k_latencyWeight * std::logf(latencyScore);
+		float latencyScore = (std::max)(std::pow(latFactor, 4.545f), k_subScoreFloor);
+		weightedLogSum += k_latencyWeight * std::log(latencyScore);
 		activeWeightSum += k_latencyWeight;
 	}
 
@@ -1526,8 +1526,8 @@ int PlayerConnection::ComputeConnectionScore()
 	{
 		// 50ms -> composite 75, 100ms -> composite 50 when other metrics are perfect.
 		float jitFactor = std::clamp(1.0f - static_cast<float>(jitter) / 200.0f, 0.0f, 1.0f);
-		float jitterScore = (std::max)(std::powf(jitFactor, 2.632f), k_subScoreFloor);
-		weightedLogSum += k_jitterWeight * std::logf(jitterScore);
+		float jitterScore = (std::max)(std::pow(jitFactor, 2.632f), k_subScoreFloor);
+		weightedLogSum += k_jitterWeight * std::log(jitterScore);
 		activeWeightSum += k_jitterWeight;
 	}
 
@@ -1535,8 +1535,8 @@ int PlayerConnection::ComputeConnectionScore()
 	{
 		// 90% -> composite 75, 80% -> composite 50 when other metrics are perfect.
 		float relFactor = std::clamp(2.5f * quality - 1.5f, 0.0f, 1.0f);
-		float reliabilityScore = (std::max)(std::powf(relFactor, 2.5f), k_subScoreFloor);
-		weightedLogSum += k_reliabilityWeight * std::logf(reliabilityScore);
+		float reliabilityScore = (std::max)(std::pow(relFactor, 2.5f), k_subScoreFloor);
+		weightedLogSum += k_reliabilityWeight * std::log(reliabilityScore);
 		activeWeightSum += k_reliabilityWeight;
 	}
 
@@ -1545,6 +1545,6 @@ int PlayerConnection::ComputeConnectionScore()
 		return -1;
 	}
 
-	float composite = std::expf(weightedLogSum / activeWeightSum);
+	float composite = std::exp(weightedLogSum / activeWeightSum);
 	return static_cast<int>(std::round(composite * 100.0f));
 }
