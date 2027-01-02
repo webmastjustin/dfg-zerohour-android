@@ -376,12 +376,12 @@ void HTTPRequest::PlatformStartRequest()
 			curl_easy_setopt(m_pCURL, CURLOPT_PROXYPORT, (long)pHTTPManager->GetProxyPort());
 		}
 
-		curl_easy_setopt(m_pCURL, CURLOPT_SSL_VERIFYPEER, 0);
-		curl_easy_setopt(m_pCURL, CURLOPT_SSL_VERIFYHOST, 0);
-		curl_easy_setopt(m_pCURL, CURLOPT_VERBOSE, 1);
+		curl_easy_setopt(m_pCURL, CURLOPT_SSL_VERIFYPEER, 0L);
+		curl_easy_setopt(m_pCURL, CURLOPT_SSL_VERIFYHOST, 0L);
+		curl_easy_setopt(m_pCURL, CURLOPT_VERBOSE, 1L);
 #else
-		curl_easy_setopt(m_pCURL, CURLOPT_SSL_VERIFYPEER, 0);
-		curl_easy_setopt(m_pCURL, CURLOPT_SSL_VERIFYHOST, 0);
+		curl_easy_setopt(m_pCURL, CURLOPT_SSL_VERIFYPEER, 0L);
+		curl_easy_setopt(m_pCURL, CURLOPT_SSL_VERIFYHOST, 0L);
 #endif
 
 		

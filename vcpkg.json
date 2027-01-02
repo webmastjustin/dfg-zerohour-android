@@ -20,7 +20,8 @@
       },
       {
         "name": "curl",
-        "features": ["ssl", "websockets"]
+        "default-features": false,
+        "features": ["non-http", "openssl", "websockets"]
       },
       {
         "name": "gamenetworkingsockets",

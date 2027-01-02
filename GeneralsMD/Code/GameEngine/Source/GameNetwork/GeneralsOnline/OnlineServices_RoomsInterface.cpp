@@ -115,13 +115,13 @@ void WebSocket::Connect(const char* url, bool bIsReconnect, std::function<void(v
 		curl_easy_setopt(m_pCurlWS, CURLOPT_HTTP_VERSION, (long)NGMP_OnlineServicesManager::Settings.Network_GetHTTPVersionForCurl());
 
 #if _DEBUG
-		curl_easy_setopt(m_pCurlWS, CURLOPT_SSL_VERIFYPEER, 0);
-		curl_easy_setopt(m_pCurlWS, CURLOPT_SSL_VERIFYHOST, 0);
+		curl_easy_setopt(m_pCurlWS, CURLOPT_SSL_VERIFYPEER, 0L);
+		curl_easy_setopt(m_pCurlWS, CURLOPT_SSL_VERIFYHOST, 0L);
 
 		curl_easy_setopt(m_pCurlWS, CURLOPT_VERBOSE, 1L);
 #else
-		curl_easy_setopt(m_pCurlWS, CURLOPT_SSL_VERIFYPEER, 0);
-		curl_easy_setopt(m_pCurlWS, CURLOPT_SSL_VERIFYHOST, 0);
+		curl_easy_setopt(m_pCurlWS, CURLOPT_SSL_VERIFYPEER, 0L);
+		curl_easy_setopt(m_pCurlWS, CURLOPT_SSL_VERIFYHOST, 0L);
 #endif
 
 
