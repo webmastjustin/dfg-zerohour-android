@@ -78,20 +78,23 @@ jobs:
       - name: Bootstrap vcpkg
         shell: pwsh
         run: |
-          if (-not (Test-Path "$env:VCPKG_ROOT\.git")) {
-            git clone https://github.com/microsoft/vcpkg.git $env:VCPKG_ROOT
+          $vcpkgRoot = 'C:\vcpkg-dfg'
+          if (-not (Test-Path "$vcpkgRoot\.git")) {
+            git clone https://github.com/microsoft/vcpkg.git $vcpkgRoot
           }
-          $cur = git -C $env:VCPKG_ROOT rev-parse HEAD 2>$null
+          $cur = git -C $vcpkgRoot rev-parse HEAD 2>$null
           if ($cur -ne $env:VCPKG_COMMIT) {
-            git -C $env:VCPKG_ROOT fetch origin $env:VCPKG_COMMIT
-            git -C $env:VCPKG_ROOT checkout $env:VCPKG_COMMIT
-            Remove-Item -Force -ErrorAction SilentlyContinue "$env:VCPKG_ROOT\vcpkg.exe"
+            git -C $vcpkgRoot fetch origin $env:VCPKG_COMMIT
+            git -C $vcpkgRoot checkout $env:VCPKG_COMMIT
+            Remove-Item -Force -ErrorAction SilentlyContinue "$vcpkgRoot\vcpkg.exe"
           }
-          if (-not (Test-Path "$env:VCPKG_ROOT\vcpkg.exe")) {
-            & "$env:VCPKG_ROOT\bootstrap-vcpkg.bat" -disableMetrics
+          if (-not (Test-Path "$vcpkgRoot\vcpkg.exe")) {
+            & "$vcpkgRoot\bootstrap-vcpkg.bat" -disableMetrics
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Write-Host "vcpkg ready at $env:VCPKG_ROOT"
+          # Override VCPKG_ROOT after msvc-dev-cmd (which sets it to VS's bundled vcpkg)
+          "VCPKG_ROOT=$vcpkgRoot" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Host "vcpkg ready at $vcpkgRoot"
 
       - name: Configure CMake (Windows win32-vcpkg)
         shell: pwsh
