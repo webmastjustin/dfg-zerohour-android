@@ -55,15 +55,21 @@ copy_ldd_deps() {
     [[ -e "${root}" ]] || return 0
 
     while IFS= read -r dep; do
-        case "${dep}" in
-            # GeneralsX @bugfix GitHubCopilot 10/04/2026 Exclude glibc loader/runtime files across common Linux layouts to preserve AppImage portability.
-            linux-vdso.so.1 | \
-            /lib64/ld-linux* | /lib/*/ld-linux* | /usr/lib/*/ld-linux* | /usr/lib64/ld-linux* | \
-            /lib/*/libc.so.* | /lib64/libc.so.* | /usr/lib/*/libc.so.* | /usr/lib64/libc.so.* | \
-            /lib/*/libm.so.* | /lib64/libm.so.* | /usr/lib/*/libm.so.* | /usr/lib64/libm.so.* | \
-            /lib/*/libpthread.so.* | /lib64/libpthread.so.* | /usr/lib/*/libpthread.so.* | /usr/lib64/libpthread.so.* | \
-            /lib/*/librt.so.* | /lib64/librt.so.* | /usr/lib/*/librt.so.* | /usr/lib64/librt.so.* | \
-            /lib/*/libdl.so.* | /lib64/libdl.so.* | /usr/lib/*/libdl.so.* | /usr/lib64/libdl.so.*)
+        local base
+        base="$(basename "${dep}")"
+        case "${base}" in
+            # Exclude glibc, libstdc++, X11/XCB, Wayland, DRM, Mesa, Vulkan, and host audio/system
+            # libraries (standard AppImage excludelist) so the host's GPU Vulkan driver (Intel/AMD/NVIDIA)
+            # always loads matching host libxcb-dri3 / libdrm / libvulkan libraries.
+            linux-vdso.so* | ld-linux*.so* | \
+            libc.so.* | libm.so.* | libmvec.so.* | libpthread.so.* | librt.so.* | libdl.so.* | libresolv.so.* | libnss_*.so* | \
+            libstdc++.so.* | libgcc_s.so.* | \
+            libxcb*.so* | libX11*.so* | libXext*.so* | libXau*.so* | libXdmcp*.so* | libXfixes*.so* | libXrender*.so* | libXrandr*.so* | libXcursor*.so* | libXi*.so* | libXss*.so* | libXtst*.so* | libXxf86vm*.so* | \
+            libdrm*.so* | libvulkan*.so* | libGL*.so* | libEGL*.so* | libGLES*.so* | libgbm*.so* | libglapi*.so* | \
+            libwayland*.so* | libexpat*.so* | libz.so.* | libdbus-1*.so* | libudev*.so* | \
+            libasound*.so* | libpulse*.so* | libpipewire*.so* | libjack*.so* | \
+            libva*.so* | libvdpau*.so* | libOpenCL*.so* | \
+            libfontconfig*.so* | libfreetype*.so* | libglib-2.0*.so* | libgobject-2.0*.so* | libgio-2.0*.so* | libgmodule-2.0*.so* | libgthread-2.0*.so* | libffi*.so* | libpcre*.so*)
                 continue
                 ;;
         esac
@@ -194,11 +200,6 @@ copy_codec_dep "libx265.so*"
 copy_codec_dep "libxvidcore.so*"
 copy_codec_dep "libsoxr.so*"
 copy_codec_dep "libvpl.so*"
-copy_codec_dep "libva.so*"
-copy_codec_dep "libva-drm.so*"
-copy_codec_dep "libva-x11.so*"
-copy_codec_dep "libvdpau.so*"
-copy_codec_dep "libOpenCL.so*"
 
 shopt -s nullglob
 for ffmpeg_root in "${APPDIR}"/usr/lib/libavcodec.so* "${APPDIR}"/usr/lib/libavformat.so* "${APPDIR}"/usr/lib/libavutil.so*; do
