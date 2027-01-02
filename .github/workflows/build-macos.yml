@@ -62,8 +62,8 @@ jobs:
           restore-keys: |
             brew-macos-${{ runner.os }}-
 
-      - name: Cache ccache
-        uses: actions/cache@v5
+      - name: Restore ccache
+        uses: actions/cache/restore@v5
         with:
           path: ~/Library/Caches/ccache
           key: ccache-macos-${{ inputs.preset }}-${{ github.sha }}
@@ -318,7 +318,14 @@ jobs:
           CC: clang
           CXX: clang++
         run: |
-          mkdir -p logs
+          mkdir -p logs "${VCPKG_ROOT}/downloads"
+          # Pre-fetch gperf-3.1.tar.gz from a fast HTTPS mirror so vcpkg never stalls on ftp.gnu.org
+          if [ ! -f "${VCPKG_ROOT}/downloads/gperf-3.1.tar.gz" ]; then
+            curl -fL --retry 3 --max-time 60 -o "${VCPKG_ROOT}/downloads/gperf-3.1.tar.gz" \
+              https://mirrors.kernel.org/gnu/gperf/gperf-3.1.tar.gz \
+              || curl -fL --retry 3 --max-time 60 -o "${VCPKG_ROOT}/downloads/gperf-3.1.tar.gz" \
+              https://ftpmirror.gnu.org/gnu/gperf/gperf-3.1.tar.gz || true
+          fi
           echo "VULKAN_SDK=$VULKAN_SDK"
           echo "CC=$CC"
           echo "CXX=$CXX"
@@ -334,8 +341,9 @@ jobs:
           NPROC=$(sysctl -n hw.ncpu)
           echo "Building with $NPROC parallel jobs..."
           LOG_FILE="logs/build_${{ matrix.game.log_suffix }}_macos.log"
-          cmake --build build/${{ inputs.preset }} --target ${{ matrix.game.target }} -j $NPROC 2>&1 | tee "${LOG_FILE}"
+          cmake --build build/${{ inputs.preset }} --target ${{ matrix.game.target }} -j $NPROC -- -k 0 2>&1 | tee "${LOG_FILE}"
           BUILD_STATUS=${PIPESTATUS[0]}
+          ccache -s || true
           
           if [ $BUILD_STATUS -eq 0 ]; then
             echo "✅ Build completed successfully"
@@ -453,3 +461,11 @@ jobs:
           cp -f "${OUTPUT_ZIP}" "${ASSET}"
           gh release upload "${RELEASE_TAG}" "${ASSET}" --clobber
           echo "✅ Uploaded $(basename "${ASSET}") to release ${RELEASE_TAG}"
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: ~/Library/Caches/ccache
+          key: ccache-macos-${{ inputs.preset }}-${{ github.sha }}

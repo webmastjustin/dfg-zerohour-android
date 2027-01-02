@@ -74,9 +74,9 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
           df -h
 
-      - name: Cache vcpkg
+      - name: Restore vcpkg cache
         id: cache-vcpkg
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: |
             /opt/vcpkg
@@ -85,8 +85,8 @@ jobs:
           restore-keys: |
             vcpkg-linux-${{ runner.os }}-${{ env.VCPKG_COMMIT }}-
 
-      - name: Cache ccache
-        uses: actions/cache@v5
+      - name: Restore ccache
+        uses: actions/cache/restore@v5
         with:
           path: ~/.cache/ccache
           key: ccache-linux-${{ inputs.preset }}-${{ github.sha }}
@@ -183,6 +183,13 @@ jobs:
           
           export VCPKG_ROOT=/opt/vcpkg
           echo "VCPKG_ROOT=/opt/vcpkg" >> $GITHUB_ENV
+          mkdir -p /opt/vcpkg/downloads
+          if [ ! -f /opt/vcpkg/downloads/gperf-3.1.tar.gz ]; then
+            curl -fL --retry 3 --max-time 60 -o /opt/vcpkg/downloads/gperf-3.1.tar.gz \
+              https://mirrors.kernel.org/gnu/gperf/gperf-3.1.tar.gz \
+              || curl -fL --retry 3 --max-time 60 -o /opt/vcpkg/downloads/gperf-3.1.tar.gz \
+              https://ftpmirror.gnu.org/gnu/gperf/gperf-3.1.tar.gz || true
+          fi
           echo "✅ vcpkg ready at: /opt/vcpkg"
 
       - name: Configure CMake (Linux)
@@ -198,7 +205,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p logs
-          cmake --build build/${{ inputs.preset }} --target ${{ matrix.game.target }} 2>&1 | tee logs/build_${{ matrix.game.log_suffix }}_linux.log
+          cmake --build build/${{ inputs.preset }} --target ${{ matrix.game.target }} -- -k 0 2>&1 | tee logs/build_${{ matrix.game.log_suffix }}_linux.log
           ccache -s || true
           echo "Build complete."
 
@@ -389,3 +396,21 @@ jobs:
           cp -f "${ARTIFACT_PATH}" "${ASSET}"
           gh release upload "${RELEASE_TAG}" "${ASSET}" --clobber
           echo "✅ Uploaded $(basename "${ASSET}") to release ${RELEASE_TAG}"
+
+      - name: Save vcpkg cache
+        if: always() && steps.cache-vcpkg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: |
+            /opt/vcpkg
+            ~/.cache/vcpkg
+          key: vcpkg-linux-${{ runner.os }}-${{ env.VCPKG_COMMIT }}-${{ hashFiles('vcpkg.json', 'vcpkg-lock.json') }}
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v5
+        continue-on-error: true
+        with:
+          path: ~/.cache/ccache
+          key: ccache-linux-${{ inputs.preset }}-${{ github.sha }}
