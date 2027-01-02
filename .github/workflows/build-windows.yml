@@ -101,7 +101,12 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path logs | Out-Null
           $preset = if ("${{ inputs.preset }}") { "${{ inputs.preset }}" } else { "win32-vcpkg" }
-          cmake --preset $preset -DVCPKG_TARGET_TRIPLET=x86-windows 2>&1 | Tee-Object -FilePath logs/configure_windows.log
+          cmake --preset $preset `
+            -DVCPKG_TARGET_TRIPLET=x86-windows `
+            -DSAGE_USE_DX8=ON `
+            -DSAGE_USE_GLM=ON `
+            -DSAGE_UPDATE_CHECK=OFF `
+            -DRTS_BUILD_OPTION_SAGE_PATCH=OFF 2>&1 | Tee-Object -FilePath logs/configure_windows.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build GeneralsMD (z_generals)
